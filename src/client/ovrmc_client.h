@@ -24,6 +24,8 @@ public:
 
 	bool sendAction(Action action, bool fast = false, unsigned timeoutMs = 200);
 	bool setActive(bool active, unsigned timeoutMs = 200);
+	// Automatic COR calibration control. lockReference only matters for AutocalCommand::Apply.
+	bool sendAutocal(AutocalCommand command, bool lockReference = false, unsigned timeoutMs = 200);
 	// key = "section.key" ini name; e.g. setValue("tracker.type", "yaw").
 	bool setValue(const std::string& key, const std::string& value, unsigned timeoutMs = 200);
 

@@ -14,7 +14,7 @@ if(MSVC)
 	add_compile_options(/W4 /permissive- /utf-8 /wd4100)
 endif()
 
-# Build a single component (core | runtime | client | panel | driver) plus what it depends on.
+# Build a single component (core | runtime | client | panel | wizard | driver | screen) plus what it depends on.
 set(OVRMC_ONLY "" CACHE STRING "Restrict the build to one component")
 option(OVRMC_BUILD_TESTS "Build unit tests" ON)
 option(OVRMC_BUILD_PANEL "Build the Qt control panel (needs Qt 6)" ON)
@@ -37,11 +37,13 @@ add_library(ovrmc_shared STATIC src/shared/shared.cpp)
 target_include_directories(ovrmc_shared PUBLIC src)
 
 # ovrmc_want(<var> <component> <components that depend on it...>)
-ovrmc_want(WANT_CORE core driver)
-ovrmc_want(WANT_RUNTIME runtime driver)
-ovrmc_want(WANT_CLIENT client panel)
+ovrmc_want(WANT_CORE core driver screen)
+ovrmc_want(WANT_RUNTIME runtime driver screen)
+ovrmc_want(WANT_CLIENT client panel wizard)
 ovrmc_want(WANT_DRIVER driver)
 ovrmc_want(WANT_PANEL panel)
+ovrmc_want(WANT_WIZARD wizard)
+ovrmc_want(WANT_SCREEN screen)
 
 if(WANT_CORE)
 	add_subdirectory(src/core)     # target: ovrmc_core
@@ -55,6 +57,22 @@ endif()
 if(WANT_DRIVER)
 	add_subdirectory(src/driver)   # target: driver_00vrmotioncompensation
 endif()
+if(WANT_WIZARD AND OVRMC_BUILD_PANEL)
+	add_subdirectory(src/wizard)   # targets: ovrmc-wizard (+ ovrmc_rig_sim test host)
+endif()
 if(WANT_PANEL AND OVRMC_BUILD_PANEL)
 	add_subdirectory(src/panel)    # target: ovrmc-panel
+endif()
+if(WANT_SCREEN AND OVRMC_BUILD_PANEL)
+	add_subdirectory(src/screen)   # targets: ovrmc_screen_core, client DLLs, ovrmc-screen
+endif()
+
+# The application icon (src/panel) for the screen-correction program as well.
+if(TARGET ovrmc-panel AND TARGET ovrmc-screen AND OVRMC_APP_ICON_RC)
+	target_sources(ovrmc-screen PRIVATE "${OVRMC_APP_ICON_RC}")
+endif()
+
+# End-user distribution (opt-in target):  cmake --build <build dir> --config Release --target ovrmc_dist
+if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/CMakeLists.txt")
+	add_subdirectory(packaging)    # target: ovrmc_dist; test: ovrmc_packaging_tests
 endif()

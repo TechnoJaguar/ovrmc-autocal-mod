@@ -1,0 +1,394 @@
+# Screen correction for monitor users
+
+This page describes `ovrmc-screen`: what it does, the model behind it, the two ways to set it up,
+the per-axis options, smoothing, mixing, the four outputs, profiles, the command line and its
+limits.
+
+> **Status.** The model, the outputs and the client DLLs are covered by automated tests. None of
+> the outputs (FreeTrack, TrackIR, vJoy, UDP) has been tried with a real game yet. Expect to
+> adjust axis signs and factors per game.
+
+## Concept
+
+On a motion rig with fixed monitors, the rig and you move while the screens stand still. The
+physical cockpit around you tilts; the cockpit drawn on the screens does not. `ovrmc-screen`
+(the idea is the one known from ScreenWay) reads the rig pose from your motion software and feeds
+the game a head-tracking pose that is the exact opposite of the rig's motion. The game moves its
+camera accordingly, and the virtual cockpit moves on screen the way the physical one moves in
+front of the screens.
+
+It needs neither SteamVR nor opentrack. It reads the same telemetry blocks as the VR driver:
+
+| Source | Shared memory |
+|---|---|
+| FlyPT Mover / SimHub | `Local\motionRigPose` |
+| Sim Racing Studio | `Local\SimRacingStudioMotionRigPose` |
+| Yaw VR | `Local\YawVRGEFile` |
+| Roto VR | `Local\RotoVrMotionRigPose` |
+
+The engine runs at 250 Hz in its own thread. Telemetry and model are live even while the outputs
+are stopped, so you can watch the numbers before a game is involved.
+
+## The model
+
+Frame: origin at the rig's centre of rotation (COR), +X right, +Y up, −Z forward, fixed in the
+room. The telemetry gives the rig pose `(R, t)` in that frame.
+
+| Symbol | Meaning |
+|---|---|
+| `L` | Eye point relative to the COR, in the rig. At neutral it is also the eye position in the room. |
+| `d` | Displacement of the eye relative to the fixed screens. |
+
+```
+d = t + (R − I) · L
+
+head rotation     =  R⁻¹
+head translation  =  R⁻¹ · (−d)
+```
+
+Composed with the car pose `(R, t)`, this head pose leaves the virtual camera at the neutral eye
+point with the room's orientation. That is the physically correct correction.
+
+The output uses opentrack's axis convention:
+
+| Axis | Unit | Positive |
+|---|---|---|
+| TX | cm | left |
+| TY | cm | up |
+| TZ | cm | back |
+| Yaw | degrees | right |
+| Pitch | degrees | up |
+| Roll | degrees | tilt left |
+
+Per tick, in this order:
+
+1. Read telemetry. Multiply by the gains. Delay by the latency if it is positive.
+2. Rig pose from the telemetry (same conversion as the VR driver), minus the constant pitch.
+3. Physically correct head pose from `L` (formulas above).
+4. Multiply each axis by its **compensation factor**.
+5. Optional **mixing**: add `−atan(d_x / D) × mix_yaw` to yaw and `−atan(d_y / D) × mix_pitch` to
+   pitch.
+6. Per output axis: pick the **source** axis, subtract the **centre**, **invert (before the
+   curve)**, **smooth**, apply the **mapping curve**, add the **zero offset**, **invert output**,
+   **limit**.
+7. Send to the outputs that are open. While paused, the neutral pose is sent.
+
+A telemetry latency that is negative (telemetry behind the rig) cannot be undone here; the samples
+pass through unchanged.
+
+## The program
+
+| Page | Purpose |
+|---|---|
+| Home | Profile selection (New, Duplicate, Rename, Delete), **Start** / stop the outputs, **Centre**, **Pause**, live telemetry, live output, state of each output, profile notes. |
+| Set up | Route A and route B, described below. |
+| Axes | Per-axis options and the mapping curve editor. |
+| Smoothing | Filter choice and parameters. |
+| Geometry | Point of rotation, telemetry source, screen and game camera, mixing, live eye displacement. |
+| Outputs | FreeTrack / TrackIR, registration, vJoy, UDP. |
+| Test | Test signal generator. |
+| Options | Start-up behaviour, global hotkeys, about. |
+
+**Centre** takes the current pose as neutral. Use it with the rig parked. **Pause** keeps the
+outputs open and sends the neutral pose.
+
+Global hotkeys (Options page) work while the game has the focus. Defaults: `CTRL+ALT+C` centre,
+`CTRL+ALT+S` enable / disable. Write them like `CTRL+ALT+C`, `SHIFT+F9`, `CTRL+NUM5`; `NONE`
+disables one.
+
+## Setup route A: use the VR calibration
+
+If you ran the VR setup wizard on this rig, everything needed is already known. On the Set up
+page press **Import from VR calibration**. It reads the driver's ini and copies into the current
+profile:
+
+- the telemetry source (`tracker.type`);
+- the six gains and the latency;
+- the constant pitch;
+- the eye point `L`, computed from the centre-of-rotation offsets. The headset stood where your
+  eyes are now, so `L` is the inverse of "COR as seen from the headset":
+  `L = Ry(−offset_yaw) · (−c)` with `c = (right, −down, −forward) / 100`.
+
+The page then states the geometry in words and what it implies, for example "At 5° pitch your eyes
+move 54 mm, at 5° roll 52 mm, at 5° yaw 18 mm relative to the screens."
+
+Messages you may see:
+
+| Message | Meaning |
+|---|---|
+| "No VR calibration found (… does not exist)" | The driver's ini is not there. Run the VR wizard or use route B. |
+| "The VR setup uses a physical tracker as its reference…" | There is no telemetry calibration to import. Use route B. |
+| "Note: all centre-of-rotation offsets in the VR setup are zero - has the wizard been run?" | The ini exists but holds no calibration. |
+
+Then fine-tune with route B if a game needs it.
+
+## Setup route B: by eye
+
+Five steps on the Set up page. For each axis, move the rig with your motion software's own test
+and compare a cockpit edge on screen with the real rig. The built-in **test signal** moves only
+the picture, not the rig. It is handy to see direction and size without moving the rig.
+
+| Step | Do this |
+|---|---|
+| 1. Output and binding | Choose FreeTrack, TrackIR or vJoy. Press Start on the Home page. Enable head tracking in the game. FreeTrack and TrackIR need the client files registered (Outputs page). For vJoy, bind the axes in the game with the output-axis pulse on the Test page. |
+| 2. Roll | Run a roll test. If the picture tilts the wrong way or by the wrong amount, change **Roll compensation** (negative reverses). Then change **Pivot below your eyes** until the cockpit no longer slides sideways while the rig rolls. |
+| 3. Pitch | Set **Pitch compensation** first. Then move the pivot fore / aft (**Pivot behind your eyes**) until the cockpit no longer rises and falls with the pitch. The pivot height changes how much it moves towards and away from you. |
+| 4. Yaw | For rigs with a yaw or traction-loss axis: set **Yaw compensation**, then the fore / aft pivot position until the cockpit no longer slides sideways. |
+| 5. Heave, sway, surge | Set each linear compensation (TY, TX, TZ) until the cockpit stays put. For games without positional head tracking, switch these off on the Axes page and use the mixing on the Geometry page. |
+
+Do roll before pitch: the roll test fixes the pivot height, which the pitch test then relies on.
+
+The pivot steppers change the *fine trim*, which is added to the measured or imported eye point.
+An import (route A) clears the trim.
+
+### The test signal
+
+Test page, or the "Run … test signal" buttons in route B.
+
+| Setting | Options |
+|---|---|
+| Drive | "Rig motion (through the whole model)": a pretend rig movement goes through geometry, factors, smoothing and curves. "Output axis": one output axis is driven directly and all others are held at zero. |
+| Axis | Rig: sway, surge, heave, yaw, roll, pitch. Output: TX … Roll. |
+| Shape | Pulse (+A, 0, −A, 0, a quarter period each) or sine. |
+| Amplitude | Rig: mm or degrees. Output: cm or degrees. Route B uses 4° for rotations and 30 mm for translations. |
+| Period, Countdown, Duration | Default 4 s per cycle, 3 s countdown, 20 s duration. Duration 0 runs until stopped. |
+
+The countdown gives you time to switch to the game. The output-axis pulse is the tool for binding
+vJoy axes: a game's "move the axis you want to assign" dialog then sees exactly one axis moving.
+
+## Axes page
+
+Each of the six output axes has:
+
+| Option | Meaning |
+|---|---|
+| Enabled | Off: the axis outputs 0. |
+| Compensation | Factor from −2.5 to 2.5. 1 = physically correct, 0 = none, negative reverses the direction. |
+| Source | Which of the six model values feeds this output, or "Disabled". Lets you swap axes for games that use them differently. |
+| Zero offset | Added after the curve (cm or degrees). |
+| Output limit ± | Clamp. "none" = no clamp. |
+| Max input / Max output | The range of the mapping curve. |
+| Invert (before the curve) | Flip the sign of the input. |
+| Invert output | Flip the sign of the result. |
+| Separate curve for negative input | Use a second curve for negative input instead of mirroring the first. |
+
+### The mapping curve
+
+The curve maps input (horizontal) to output (vertical). It is opentrack's spline: you place
+control points for positive input, they are joined by a smooth (Catmull-Rom) curve, and the curve
+is mirrored for negative input unless you enabled the separate curve. With no points the curve is
+a straight line from (0, 0) to (max input, max output).
+
+The defaults are linear 1:1 everywhere: 75 cm for translations, 90° for pitch, 180° for yaw and
+roll. The model already produces physically scaled values, so the curve is only for deliberate
+shaping, for example a small dead zone or a softer response near the centre.
+
+Editing: click to add a point, drag to move it (a point cannot be dragged past its neighbours),
+right-click or double-click a point to remove it. The dashed line is 1:1 and the green dot is the
+live value. **Reset to straight line** deletes all points. Use the "Positive input" /
+"Negative input" switch when the separate curve is enabled. The live read-out below shows current
+input → output.
+
+## Smoothing page
+
+Rig telemetry is usually clean. Start with no filter: every filter adds lag, and lag here means
+the cockpit on screen trails the physical one.
+
+| Filter | Behaviour | Parameters (defaults, ranges) |
+|---|---|---|
+| None | Output follows the telemetry directly (after the configured latency). | |
+| Smoothness | One-pole low-pass. Lag equals the time constant. | Rotation 0.05 s, translation 0.05 s (0 – 5 s) |
+| EWMA | opentrack's filter. Estimates the noise level; smooths more when still, less when moving. | Min 0.02 s, max 0.7 s (0.01 – 1), curve 0.8 (0.1 – 5) |
+| Accela | opentrack's filter with its default response curves. Speed grows with the distance to the target; small moves inside the dead zone are ignored. | Rotation 1.5 (0.05 – 2.5), translation 1.0 (0.05 – 1.5), rotation dead zone 0.03° (0 – 0.2), translation dead zone 0.1 cm (0 – 1) |
+
+If your motion software leaks haptic vibration into the pose, a short Smoothness or an Accela
+dead zone removes it at the cost of a little lag.
+
+## Geometry page
+
+**Point of rotation.** Where your eyes are relative to the rig's centre of rotation: above, in
+front of, and right of the pivot, each as a measured / imported value plus a fine trim, in cm.
+
+**Telemetry source.** "Automatic" uses the VR setup's source when that is a telemetry type, and
+otherwise the first telemetry block that exists (FlyPT/SimHub, SRS, Yaw, Roto VR). "Same as the VR
+setup" follows the driver's ini strictly. Or pick one. Also here: latency (how long the rig lags
+the telemetry), constant pitch, and the six telemetry gains (1 = as published, negative inverts).
+
+**Screen and game camera.** Screen width, eye-to-screen distance and the game's horizontal field
+of view for that screen. With all three entered, the page tells you the physically correct FOV,
+`2 · atan(width / (2 · distance))`, and at what distance the game currently renders as if you sat.
+If they differ, set the game FOV to the correct value or compensate with the axis factors.
+
+**Translation → rotation mixing.** For games that accept only head rotation. The eye's sideways
+and vertical displacement is turned into the yaw and pitch that would shift the picture by the
+same amount on the screen:
+
+```
+D = screen_width / (2 · tan(game_fov / 2))      distance at which the screen subtends the game's FOV
+yaw   += −atan(d_x / D) · mix_yaw
+pitch += −atan(d_y / D) · mix_pitch
+```
+
+It needs the screen width and the in-game FOV. The page shows what 1 cm of eye movement becomes in
+degrees. This is an approximation: a rotation shifts the whole picture, a real translation shifts
+near objects more than far ones.
+
+## Outputs page
+
+Any combination can be enabled. A failing output is reported and does not stop the others.
+
+### FreeTrack 2.0
+
+Writes the FreeTrack shared memory (`FT_SharedMem`, mutex `FT_Mutext`) the way opentrack does.
+Games load `freetrackclient64.dll` (or the 32-bit `freetrackclient.dll`) to read it. They find the
+DLL through a registry entry; see [Registering the client DLLs](#registering-the-client-dlls).
+
+### TrackIR
+
+Uses the same shared memory plus this project's own client DLLs, `NPClient64.dll` and
+`NPClient.dll`. Enabling it also starts a small `TrackIR.exe` stand-in, because some games check
+that a process of that name is running. The stand-in does nothing else, and only the process
+started by `ovrmc-screen` is ever terminated by it.
+
+When a game connects, the Home and Outputs pages show "TrackIR game connected: <name> (id n)". The
+name and the per-game key come from `facetracknoir supported games.csv` next to the program
+(opentrack's list). If the file is missing, the output still works with all-zero keys.
+
+Provenance, in short: the NPClient DLLs and `TrackIR.exe` are written from scratch for this
+project. No NaturalPoint software, SDK or header was used. Three items must match the original
+interface bit for bit, or games reject the DLL: two signature strings, the frame checksum and an
+XOR pass. They are isolated in `src/screen/clients/np_interop.h`. The full statement is in
+[src/screen/THIRD-PARTY.md](../src/screen/THIRD-PARTY.md). This component is not affiliated with
+or endorsed by NaturalPoint Inc.; "TrackIR" is their trademark. A build with
+`-DOVRMC_BUILD_NPCLIENT=OFF` leaves these pieces out, and the TrackIR checkbox is then disabled.
+
+### Registering the client DLLs
+
+A game finds the tracker's client DLL through the registry:
+
+| Interface | Registry value |
+|---|---|
+| FreeTrack | `HKEY_CURRENT_USER\Software\Freetrack\FreetrackClient` → `Path` |
+| TrackIR | `HKEY_CURRENT_USER\Software\NaturalPoint\NATURALPOINT\NPClient Location` → `Path` |
+
+The value is the program's folder with forward slashes and a trailing `/`. Other head-tracking
+software (opentrack, TrackIR's own software) uses the same two values, so only one can be
+registered at a time. Choose under "Register client files":
+
+| Mode | Behaviour |
+|---|---|
+| Never (I register myself) | The registry is not touched. |
+| Only while outputs run (restore afterwards) | The previous values are remembered, replaced while the outputs run, and put back when they stop. |
+| Permanently | Written once and left. |
+
+Tick FreeTrack and / or TrackIR to choose which of the two values is managed. **Register now**
+writes immediately. **Unregister / restore previous** puts back what was there before (and deletes
+the value if there was none). Do this before uninstalling or moving the program folder.
+
+32-bit games need the 32-bit DLLs (`freetrackclient.dll`, `NPClient.dll`). They are built when the
+x86 MSVC toolset is installed and live in the same folder.
+
+### vJoy
+
+Feeds a virtual joystick instead of a head-tracking interface. Use it for games that have no
+head-tracking support but let you bind look or head-movement axes.
+
+Requirements: vJoy installed separately, with a device that has the axes you map. Nothing of vJoy
+is shipped; the installed `vJoyInterface.dll` is loaded at run time (location from the registry,
+then `C:\Program Files\vJoy\x64`). Without it the page shows "vJoy is not installed".
+
+| Setting | Meaning |
+|---|---|
+| Device | vJoy device number 1 – 16. The page shows whether it is free, owned or busy. |
+| Rotation range | Degrees for full deflection: ±180 (default), 90, 45, 30, 20, 10. |
+| Translation range | Centimetres for full deflection: ±50 (default), 25, 10, 5. |
+| Axis map | For each of TX, TY, TZ, yaw, pitch, roll: the vJoy axis X, Y, Z, RX, RY, RZ, or none. Default: in that order. |
+
+A value in `[−range, +range]` is mapped linearly onto the axis's full span, as opentrack's vJoy
+output does. A smaller range gives finer resolution. On stop, the driven axes are centred and the
+device is released.
+
+Binding in a game: Test page → Drive "Output axis" → pick the axis → Start. Then use the game's
+axis-assignment dialog. Set the game's axis sensitivity to linear and remove its dead zone. The
+starter profile "vJoy look axes" uses ±45° and ±25 cm.
+
+### UDP
+
+Sends opentrack's UDP format: per packet six little-endian doubles x, y, z (cm), yaw, pitch, roll
+(degrees). Default target `127.0.0.1:4242`. Anything that accepts opentrack's "UDP over network"
+output can receive it, including opentrack itself on another machine.
+
+## Profiles and the settings file
+
+Settings live in `ScreenCorrection.ini` in the config folder (see
+[configuration.md](configuration.md#files-and-folders)). The file has an `[app]` section and one
+`[profile:<name>]` section per profile. It is written atomically. Edit it through the program;
+the keys are listed here for reference.
+
+Three starter profiles are created on first run. They are starting points, not per-game claims.
+
+| Profile | Content |
+|---|---|
+| Default | Full 6-DOF correction through FreeTrack. For games with positional head tracking. |
+| Rotation only | Translation axes off, mixing on. For games that accept head rotation only. Needs screen width and in-game FOV. |
+| vJoy look axes | FreeTrack off, vJoy on, ranges ±45° and ±25 cm. |
+
+`[app]`:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `active_profile` | `Default` | Selected profile. |
+| `start_minimized` | 0 | Start minimised to the tray. |
+| `auto_start` | 0 | Start the outputs when the program starts. |
+| `hotkey_centre`, `hotkey_toggle` | `CTRL+ALT+C`, `CTRL+ALT+S` | Global hotkeys. `NONE` disables. |
+| `registration` | 0 | 0 = off, 1 = only while running, 2 = permanent. |
+| `register_freetrack`, `register_npclient` | 1, 1 | Which registry values are managed. |
+| `reg_saved`, `reg_prev_*` | | Registry values found before registering, for the restore. Do not edit. |
+
+`[profile:<name>]`:
+
+| Key | Default | Range | Meaning |
+|---|---|---|---|
+| `notes` | | | Free text. |
+| `source` | `auto` | `auto`, `main`, `flypt`, `srs`, `yaw`, `rotovr` | Telemetry source. |
+| `gain` | `1 1 1 1 1 1` | | Gains: sway surge heave yaw roll pitch. |
+| `latency` | 0 | −1 – 1 s | Rig lag behind the telemetry. |
+| `constant_pitch` | 0 | −180 – 180° | |
+| `geometry_from_vr` | 0 | bool | Informational: the eye point was imported. |
+| `eye_forward`, `eye_up`, `eye_right` | 0 | −500 – 500 cm | Eye point relative to the pivot. |
+| `trim_forward`, `trim_up`, `trim_right` | 0 | −200 – 200 cm | Fine trim. |
+| `screen_width`, `eye_distance` | 0 | 0 – 2000 cm | 0 = unknown. |
+| `game_fov` | 0 | 0 – 179° | 0 = unknown. |
+| `mix_enabled`, `mix_yaw`, `mix_pitch` | 0, 1, 1 | ±2.5 | Mixing. |
+| `<axis>.enabled`, `.factor`, `.source`, `.invert_pre`, `.invert_post`, `.zero`, `.limit`, `.max_input`, `.max_output`, `.asymmetric`, `.points`, `.points_alt` | | | Per axis, `<axis>` = `tx`, `ty`, `tz`, `yaw`, `pitch`, `roll`. Points are `x,y; x,y; …`. |
+| `filter` | `none` | `none`, `smoothness`, `ewma`, `accela` | |
+| `smooth_*`, `ewma_*`, `accela_*` | | see Smoothing | Filter parameters. |
+| `out.freetrack`, `out.trackir`, `out.vjoy`, `out.udp` | 1, 0, 0, 0 | bool | Outputs. |
+| `out.vjoy_device` | 1 | 1 – 16 | |
+| `out.vjoy_axes` | `0 1 2 3 4 5` | −1 – 5 each | vJoy axis for TX TY TZ yaw pitch roll. |
+| `out.vjoy_translation_range`, `out.vjoy_rotation_range` | 50, 180 | 1 – 600 cm, 1 – 180° | |
+| `out.udp_host`, `out.udp_port` | `127.0.0.1`, 4242 | port 1 – 65535 | |
+
+## Command line
+
+| Option | Effect |
+|---|---|
+| `--start` | Start the outputs on launch. |
+| `--minimized` | Start minimised to the tray. |
+| `--profile <name>` | Select this profile. |
+| `--selftest [seconds]` | Headless: run the engine for N seconds (default 5) and print live values. Reads the telemetry read-only. The only output opened is FreeTrack on private object names. No registry, no vJoy, no UDP, no `TrackIR.exe`. |
+| `--screenshot <dir>` | Render every page to a PNG, in the same sandbox, with a built-in demo profile. Nothing is saved. |
+
+`--selftest` is a safe way to check that telemetry arrives and what the model makes of it.
+
+## Limitations
+
+- Not tried with any real game. Axis signs, scale and which interface a game honours differ per
+  game.
+- The correction can only be as good as the game's head tracking. Many games clamp head movement
+  or ignore translation.
+- Game-side smoothing of head tracking adds lag that this tool cannot remove.
+- Only telemetry sources are supported. A physical tracker cannot be used as the source.
+- A negative latency (telemetry later than the rig) is not corrected.
+- FreeTrack and TrackIR registration is per user and shared with other head-tracking software.
+- The field of view must be physically correct for an exact match; otherwise use the axis factors.

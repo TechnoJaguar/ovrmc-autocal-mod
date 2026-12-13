@@ -1,7 +1,7 @@
 // Shared-memory contract between the driver (server) and clients (CLI, panel, 3rd-party tools).
 // Plain C layout, fixed-width types only. Bump kProtocolVersion on any layout change.
 //
-//   File mapping : "Local\\OVRMC_Control_v1"   (created by the driver, sizeof(ControlBlock))
+//   File mapping : "Local\\OVRMC_Control_v3"   (created by the driver, sizeof(ControlBlock))
 //   Named mutex  : "Local\\OVRMC_Control_Mutex" (clients hold it while enqueueing a command)
 //
 // Commands: single consumer (driver), multiple producers (clients, serialised by the mutex).
@@ -14,10 +14,10 @@
 
 namespace ovrmc {
 
-constexpr wchar_t kControlMappingName[] = L"Local\\OVRMC_Control_v1";
+constexpr wchar_t kControlMappingName[] = L"Local\\OVRMC_Control_v3";
 constexpr wchar_t kControlMutexName[] = L"Local\\OVRMC_Control_Mutex";
 constexpr uint32_t kProtocolMagic = 0x434D564F; // 'OVMC'
-constexpr uint32_t kProtocolVersion = 1;
+constexpr uint32_t kProtocolVersion = 3;
 constexpr uint32_t kCommandSlots = 64;
 constexpr uint32_t kMaxDevices = 64;
 
@@ -49,6 +49,33 @@ enum class CommandType : uint32_t {
 	Action = 1,     // action = Action id, flags bit0 = fast modifier
 	SetValue = 2,   // text = "section.key=value" using the ini key names, e.g. "translation_filter.strength=0.7"
 	SetActive = 3,  // value != 0 -> activate, 0 -> deactivate (explicit, unlike the toggle)
+	Autocal = 4,    // action = AutocalCommand; for Apply, flags bit0 = lock the solved reference pose
+};
+
+// Automatic COR calibration for virtual trackers (see core/autocal.h). Typical sequence:
+// Start -> (rig performs test moves) -> Solve -> Apply -> VerifyStart -> (moves again) -> VerifyStop.
+enum class AutocalCommand : uint32_t {
+	Start = 1,        // deactivate compensation and start recording telemetry + raw headset pose
+	Cancel = 2,       // stop and discard
+	Solve = 3,        // stop recording and solve; result appears in Status.autocal
+	Apply = 4,        // write the solved COR / gains / latency into the settings, calibrate, save, activate
+	VerifyStart = 5,  // start measuring residual movement of the compensated headset pose
+	VerifyStop = 6,
+	Count
+};
+
+enum class AutocalState : uint32_t { Idle = 0, Capturing, Solved, Failed, Applied, Verifying, Verified };
+
+enum AutocalFlags : uint32_t {
+	kAutocalPitchExcited = 1u << 0,
+	kAutocalRollExcited = 1u << 1,
+	kAutocalYawExcited = 1u << 2,
+	kAutocalReady = 1u << 3,            // enough movement recorded to solve
+	kAutocalCorRight = 1u << 4,         // COR component determined by the recording
+	kAutocalCorUp = 1u << 5,
+	kAutocalCorForward = 1u << 6,
+	kAutocalLiveEstimate = 1u << 7,     // while Capturing: the result fields hold a running estimate (updated ~1 Hz)
+	kAutocalGainShift = 8,              // bits 8..13: gain solved for DOF (sway, surge, heave, yaw, roll, pitch)
 };
 
 struct Command {
@@ -73,6 +100,9 @@ enum StatusFlags : uint32_t {
 	kStatusRecording = 1u << 9,
 	kStatusControllers = 1u << 10,
 	kStatusAutoActivatePending = 1u << 11,
+	kStatusWizardCompleted = 1u << 12,
+	kStatusMarkerDevice = 1u << 13,     // a marker device (motionPose virtual controller) is present and driven by us
+	kStatusMarkerShown = 1u << 14,      // [startup] show_marker: the marker device is visible  // the setup wizard has been completed ([startup] wizard_completed)
 };
 
 enum class DeviceRole : uint8_t { None = 0, Reference = 1, Compensated = 2 };
@@ -88,6 +118,47 @@ struct DeviceStatus {
 struct PoseStatus { // position in metres, quaternion w,x,y,z
 	double p[3];
 	double q[4];
+};
+
+struct AutocalStatus {
+	uint32_t state;             // AutocalState
+	uint32_t failure;           // AutocalFailure (core/autocal.h) when state == Failed
+	uint32_t samples;
+	uint32_t flags;             // AutocalFlags
+	double duration;            // seconds recorded
+	double range[6];            // peak-to-peak telemetry per DOF while capturing (mm / degrees)
+	double hmdTravel;           // peak-to-peak headset travel while capturing, metres
+	// result (state >= Solved)
+	PoseStatus cor;
+	double offsetForward, offsetDown, offsetRight, offsetYaw; // cm / degrees
+	double gain[6];             // DOF order: sway, surge, heave, yaw, roll, pitch
+	double latencyMs;
+	// Physical pivot: the point of the rig that stays (nearly) still during the recorded moves,
+	// relative to the headset like the offsets (cm). Differs from the COR above when the motion
+	// software publishes translations coupled to its rotations (the COR is then only the telemetry's
+	// reference point). Valid only when pivotValid != 0.
+	double pivotForward, pivotDown, pivotRight;
+	uint32_t pivotValid;
+	// Optional "probe": a controller/tracker resting on the rig whose pose is recorded instead of the
+	// headset's (rigid, no head wobble). Selected with SetValue "autocal.device=<serial>" ("" = headset).
+	uint32_t probeDevice;       // OpenVR id, 0xFFFFFFFF = none (headset is used)
+	uint32_t probeFresh;        // 1 if the probe delivered a pose within the last 0.25 s
+	uint32_t reserved;
+	PoseStatus probe;           // latest raw probe pose (also usable to mark points such as the seat base)
+	double rmsBeforeMm, rmsAfterMm;         // headset movement in the recording: raw vs. with the result applied
+	double rmsRotBeforeDeg, rmsRotAfterDeg;
+	// verification (state Verifying / Verified): movement of the compensated headset pose
+	double verifySeconds;
+	double verifyRmsMm, verifyMaxMm;
+	double verifyRmsDeg, verifyMaxDeg;
+	double verifyRigRange[6];   // telemetry peak-to-peak during verification
+	// With a probe on the rig during verification: residual movement of the compensated PROBE pose.
+	// This is the true compensation error; verifyRms/Max above additionally contain the user's own
+	// head movement relative to the seat. 0 samples -> not measured.
+	double verifyProbeRmsMm, verifyProbeMaxMm;
+	uint32_t verifyProbeSamples;
+	uint32_t reserved2;
+	double pivotWorld[3];       // physical pivot in the tracking universe (metres), valid when pivotValid
 };
 
 struct Status {
@@ -106,6 +177,11 @@ struct Status {
 	uint64_t uptimeMs;
 	uint64_t statusCounter;     // increments on every publish; lets clients detect a dead driver
 	char message[128];          // last user-visible event text
+	PoseStatus hmd;             // raw (uncompensated) headset pose
+	double rig[6];              // latest virtual tracker telemetry (mm / degrees), DOF order as above
+	double gain[6];             // configured telemetry gains
+	double latencyMs;           // configured telemetry latency
+	AutocalStatus autocal;
 	DeviceStatus devices[kMaxDevices];
 };
 

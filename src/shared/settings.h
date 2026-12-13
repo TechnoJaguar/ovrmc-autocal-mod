@@ -24,6 +24,10 @@ struct GeneralSettings {
 	bool alignTimestamps = true;       // extrapolate the reference to the compensated pose's timestamp
 	bool audioFeedback = true;
 	bool verboseLogging = false;
+	bool showMarker = true;            // false hides the marker device (its axis arrows)
+	bool driveMarker = true;           // place the motionPose driver's virtual controller (axis marker) at our reference pose
+	bool dashboardCompanion = true;    // start the in-VR dashboard companion (ovrmc-wizard --dashboard) each session
+	bool wizardCompleted = false;      // set once the setup wizard has run; the wizard auto-starts until then
 };
 
 struct TrackerSettings {
@@ -38,6 +42,9 @@ struct TrackerSettings {
 	double constantPitch = 0.0;        // degrees subtracted from the virtual tracker pitch
 	double connectionTimeout = 3.0;    // seconds without reference data before deactivating; <0 disables
 	double connectionCheck = 1.0;      // seconds between memory-mapped-file reopen checks; 0 disables
+	// Virtual trackers: correction of the telemetry before use (found by the automatic calibration).
+	Dof gain{1, 1, 1, 1, 1, 1};        // per-DOF factor, negative inverts the axis
+	double latency = 0.0;              // seconds the real rig lags the telemetry (negative: telemetry lags)
 	bool loadRefPoseFromFile = false;  // "locked" reference pose: calibration restores savedRef
 	Pose savedRef;                     // valid when loadRefPoseFromFile
 };
