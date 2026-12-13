@@ -105,6 +105,8 @@ flowchart TD
 
 ### 1. Welcome — "Motion compensation setup"
 
+<img src="images/wizard-welcome.png" alt="Welcome page" width="600">
+
 Three status lines must turn green before **Start** is enabled:
 
 | Line | Meaning |
@@ -154,6 +156,8 @@ headset** is the normal choice.
 
 ### 4. Motion — "How should the rig be moved?"
 
+<img src="images/wizard-motion.png" alt="Motion choice" width="600">
+
 The rig has to tilt left/right and forward/back a few times. A few degrees is enough.
 
 | Choice | What happens |
@@ -187,6 +191,8 @@ What the sender does:
 
 ### Countdown
 
+<img src="images/wizard-countdown.png" alt="Countdown" width="600">
+
 Before the wizard moves the rig itself, the page shows "The rig is about to move", the text "I'm
 about to begin moving the rig. Press Cancel (or Esc) to stop." and a large 3 … 2 … 1. Nothing is
 sent to the rig before the countdown has run out. The same countdown appears again before the
@@ -194,6 +200,8 @@ check in step 7. There is no countdown when you start the test in your motion so
 then you start the motion yourself.
 
 ### 5. Recording — "Recording - keep your head still"
+
+<img src="images/wizard-recording.png" alt="Recording" width="600">
 
 The driver records telemetry and the raw headset pose at 200 Hz. Compensation is off during the
 recording. The page shows:
@@ -239,6 +247,8 @@ settled (or after 60 s at most) the recording restarts and only full-size moves 
 Then: "Working it out... Calculating where your rig pivots."
 
 ### 6. Result — "Found it"
+
+<img src="images/wizard-result.png" alt="Result" width="600">
 
 The wording depends on what was found. Read it carefully; it distinguishes two points.
 
@@ -287,6 +297,8 @@ the filters would only add lag), calibrates onto the solved pose, saves the ini 
 compensation on.
 
 ### 7. Checking the result
+
+<img src="images/wizard-verify.png" alt="Verification result" width="600">
 
 The rig has to move again while compensation is on:
 
@@ -353,6 +365,8 @@ The probe is cleared when the wizard finishes. Base stations and virtual devices
 as probes. This step has only been run in the simulator.
 
 ## The dashboard tab
+
+<img src="images/dashboard-home.png" alt="Dashboard tab" width="600">
 
 With `[startup] dashboard_companion = 1` (the default) the wizard program stays running for the
 whole SteamVR session and registers a tab named "Motion Compensation" in the SteamVR dashboard.

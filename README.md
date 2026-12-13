@@ -23,6 +23,74 @@ published at <https://github.com/TechnoJaguar/ovrmc-autocal-mod>.
   screen no longer lines up with the physical rig. `ovrmc-screen` counter-moves the in-game camera
   through head-tracking interfaces (the idea known from ScreenWay).
 
+**Download:** [latest release](https://github.com/TechnoJaguar/ovrmc-autocal-mod/releases) — unpack
+the zip and run `install.bat` ([install guide](docs/install.md)).
+
+## Screenshots
+
+### Setup wizard (in the headset and on the desktop)
+
+<table>
+<tr>
+<td><img src="docs/images/wizard-welcome.png" alt="Wizard welcome page with driver and headset checks"></td>
+<td><img src="docs/images/wizard-motion.png" alt="Choosing how the rig is moved: your motion software's test, or the wizard drives it as DiRT Rally 2.0 or Sim Racing Studio"></td>
+</tr>
+<tr>
+<td align="center">Start: checks the driver and headset</td>
+<td align="center">Run your motion software's test, or let the wizard drive the rig</td>
+</tr>
+<tr>
+<td><img src="docs/images/wizard-countdown.png" alt="3-second countdown before the rig moves"></td>
+<td><img src="docs/images/wizard-recording.png" alt="Recording page with live amplitude bars"></td>
+</tr>
+<tr>
+<td align="center">3-second countdown before anything moves</td>
+<td align="center">Recording, with the moves ramped up gently</td>
+</tr>
+<tr>
+<td><img src="docs/images/wizard-result.png" alt="Result page showing where the rig pivots relative to the headset"></td>
+<td><img src="docs/images/wizard-verify.png" alt="Verification result: residual view movement in millimetres"></td>
+</tr>
+<tr>
+<td align="center">Result: pivot, latency and predicted residual</td>
+<td align="center">Verification with compensation switched on</td>
+</tr>
+</table>
+
+### SteamVR dashboard tab
+
+<table>
+<tr>
+<td><img src="docs/images/dashboard-home.png" alt="Dashboard tab: on/off, re-centre, pivot marker toggle"></td>
+<td><img src="docs/images/dashboard-vibration-filter.png" alt="Vibration filter page with strength and per-axis selection"></td>
+</tr>
+<tr>
+<td align="center">On/off, re-centre, pivot marker (RGB arrows)</td>
+<td align="center">Vibration filter for haptic effects leaking into the telemetry</td>
+</tr>
+</table>
+
+### Screen correction for monitors
+
+<table>
+<tr>
+<td><img src="docs/images/screen-home.png" alt="Screen correction home: rig telemetry, head pose sent to the game, outputs"></td>
+<td><img src="docs/images/screen-geometry.png" alt="Geometry page: pivot, screen size and field of view"></td>
+</tr>
+<tr>
+<td align="center">Live telemetry, head pose and outputs</td>
+<td align="center">Pivot (imported from the VR calibration or set by eye), screen and FOV</td>
+</tr>
+<tr>
+<td><img src="docs/images/screen-axes.png" alt="Per-axis mapping curve editor"></td>
+<td><img src="docs/images/screen-outputs.png" alt="Outputs page: FreeTrack, TrackIR, vJoy, UDP"></td>
+</tr>
+<tr>
+<td align="center">opentrack-style curves per axis</td>
+<td align="center">FreeTrack, TrackIR, vJoy and UDP outputs</td>
+</tr>
+</table>
+
 ## Features
 
 ### VR (SteamVR driver)

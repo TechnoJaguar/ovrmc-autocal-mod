@@ -78,6 +78,8 @@ pass through unchanged.
 
 ## The program
 
+<img src="images/screen-home.png" alt="Home page" width="600">
+
 | Page | Purpose |
 |---|---|
 | Home | Profile selection (New, Duplicate, Rename, Delete), **Start** / stop the outputs, **Centre**, **Pause**, live telemetry, live output, state of each output, profile notes. |
@@ -97,6 +99,8 @@ Global hotkeys (Options page) work while the game has the focus. Defaults: `CTRL
 disables one.
 
 ## Setup route A: use the VR calibration
+
+<img src="images/screen-setup.png" alt="Set up page" width="600">
 
 If you ran the VR setup wizard on this rig, everything needed is already known. On the Set up
 page press **Import from VR calibration**. It reads the driver's ini and copies into the current
@@ -174,6 +178,8 @@ Each of the six output axes has:
 
 ### The mapping curve
 
+<img src="images/screen-axes.png" alt="Axes page with the mapping curve" width="600">
+
 The curve maps input (horizontal) to output (vertical). It is opentrack's spline: you place
 control points for positive input, they are joined by a smooth (Catmull-Rom) curve, and the curve
 is mirrored for negative input unless you enabled the separate curve. With no points the curve is
@@ -206,6 +212,8 @@ dead zone removes it at the cost of a little lag.
 
 ## Geometry page
 
+<img src="images/screen-geometry.png" alt="Geometry page" width="600">
+
 **Point of rotation.** Where your eyes are relative to the rig's centre of rotation: above, in
 front of, and right of the pivot, each as a measured / imported value plus a fine trim, in cm.
 
@@ -234,6 +242,8 @@ degrees. This is an approximation: a rotation shifts the whole picture, a real t
 near objects more than far ones.
 
 ## Outputs page
+
+<img src="images/screen-outputs.png" alt="Outputs page" width="600">
 
 Any combination can be enabled. A failing output is reported and does not stop the others.
 

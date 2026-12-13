@@ -152,6 +152,8 @@ can.
 
 ### Vibration filter
 
+<img src="images/dashboard-vibration-filter.png" alt="Vibration filter page" width="600">
+
 In the ini and the upstream projects this is the *input stabilizer*. It is a second-order
 Butterworth low-pass on each of the six telemetry values (for a physical tracker: on the tracker's
 movement expressed as those six values), applied before everything else.
