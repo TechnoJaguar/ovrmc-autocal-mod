@@ -1,0 +1,60 @@
+cmake_minimum_required(VERSION 3.24)
+project(OpenVRMotionCompensation VERSION 1.0.0 LANGUAGES C CXX)
+
+if(NOT WIN32 OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+	message(FATAL_ERROR "Only 64-bit Windows is supported.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
+add_compile_definitions(NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+if(MSVC)
+	add_compile_options(/W4 /permissive- /utf-8 /wd4100)
+endif()
+
+# Build a single component (core | runtime | client | panel | driver) plus what it depends on.
+set(OVRMC_ONLY "" CACHE STRING "Restrict the build to one component")
+option(OVRMC_BUILD_TESTS "Build unit tests" ON)
+option(OVRMC_BUILD_PANEL "Build the Qt control panel (needs Qt 6)" ON)
+if(OVRMC_BUILD_TESTS)
+	enable_testing()
+endif()
+
+function(ovrmc_want out name)
+	if(OVRMC_ONLY STREQUAL "" OR OVRMC_ONLY STREQUAL "${name}" OR ";${ARGN};" MATCHES ";${OVRMC_ONLY};")
+		if(EXISTS "${CMAKE_SOURCE_DIR}/src/${name}/CMakeLists.txt")
+			set(${out} TRUE PARENT_SCOPE)
+			return()
+		endif()
+	endif()
+	set(${out} FALSE PARENT_SCOPE)
+endfunction()
+
+# shared: protocol names + logger (always built)
+add_library(ovrmc_shared STATIC src/shared/shared.cpp)
+target_include_directories(ovrmc_shared PUBLIC src)
+
+# ovrmc_want(<var> <component> <components that depend on it...>)
+ovrmc_want(WANT_CORE core driver)
+ovrmc_want(WANT_RUNTIME runtime driver)
+ovrmc_want(WANT_CLIENT client panel)
+ovrmc_want(WANT_DRIVER driver)
+ovrmc_want(WANT_PANEL panel)
+
+if(WANT_CORE)
+	add_subdirectory(src/core)     # target: ovrmc_core
+endif()
+if(WANT_RUNTIME)
+	add_subdirectory(src/runtime)  # target: ovrmc_runtime
+endif()
+if(WANT_CLIENT)
+	add_subdirectory(src/client)   # targets: ovrmc_client (lib), ovrmc-ctl (exe)
+endif()
+if(WANT_DRIVER)
+	add_subdirectory(src/driver)   # target: driver_00vrmotioncompensation
+endif()
+if(WANT_PANEL AND OVRMC_BUILD_PANEL)
+	add_subdirectory(src/panel)    # target: ovrmc-panel
+endif()

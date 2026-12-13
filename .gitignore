@@ -362,3 +362,6 @@ ASALocalRun/
 /installer/old Installer
 /installer/binary
 /third-party/boost_1_80_0
+
+# redux build dirs
+/build*/
