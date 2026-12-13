@@ -34,6 +34,68 @@ double physicalFov(double screenWidth, double eyeDistance) {
 	return 2.0 * std::atan(screenWidth / (2.0 * eyeDistance)) * kRadToDeg;
 }
 
+double curvedArcWidth(double chord, double radius) {
+	if (!(chord > 0)) return 0;
+	if (!(radius > 0) || chord > 2.0 * radius) return chord;
+	return 2.0 * radius * std::asin(chord / (2.0 * radius));
+}
+
+namespace {
+
+// Horizontal angle (degrees) from the eye to the far edge of the screens, eye on the centre line
+// at distance D from the centre of the (centre) screen.
+double halfCoverage(const GeometrySettings& g) {
+	const double w = g.screenWidth, d = g.eyeDistance;
+	if (!(w > 0) || !(d > 0)) return 0;
+	double x = w / 2.0, z = d; // far edge: x sideways, z = distance in front of the eye
+	switch (g.layout) {
+	case ScreenLayout::Triple: {
+		// Side screen hinged at the centre screen's edge, turned towards the driver.
+		const double len = std::max(0.0, g.bezel) + w;
+		const double a = std::clamp(g.sideAngle, 0.0, 89.0) * kDegToRad;
+		x += len * std::cos(a);
+		z -= len * std::sin(a);
+		break;
+	}
+	case ScreenLayout::Curved: {
+		const double r = g.curveRadius;
+		if (r > 0 && w <= 2.0 * r) {
+			const double phi = std::asin(w / (2.0 * r));
+			x = r * std::sin(phi);
+			z = d - r * (1.0 - std::cos(phi));
+		}
+		break;
+	}
+	default: break;
+	}
+	return std::atan2(x, z) * kRadToDeg;
+}
+
+} // namespace
+
+ScreenView screenView(const GeometrySettings& g) {
+	ScreenView v;
+	const double w = g.screenWidth;
+	switch (g.fovType) {
+	case FovType::Vertical: v.fovExtent = g.screenHeight; break;
+	case FovType::HorizontalTotal:
+		if (g.layout == ScreenLayout::Triple) {
+			v.fovExtent = w > 0 ? 3.0 * w + 2.0 * std::max(0.0, g.bezel) : 0;
+			break;
+		}
+		[[fallthrough]];
+	case FovType::Horizontal:
+	default:
+		v.fovExtent = g.layout == ScreenLayout::Curved ? curvedArcWidth(w, g.curveRadius) : w;
+		break;
+	}
+	v.gameDistance = gameScreenDistance(v.fovExtent, g.gameFov);
+	v.correctFov = physicalFov(v.fovExtent, g.eyeDistance);
+	v.coverage = 2.0 * halfCoverage(g);
+	if (v.gameDistance > 0 && g.eyeDistance > 0) v.scale = g.eyeDistance / v.gameDistance;
+	return v;
+}
+
 Axes toOpentrackAxes(const Quat& q, const Vec3& h) {
 	const double m00 = 1 - 2 * (q.y * q.y + q.z * q.z);
 	const double m10 = 2 * (q.x * q.y + q.w * q.z);
@@ -153,7 +215,7 @@ ModelOutput Model::step(TrackerType type, const Dof& dof, double dt) {
 	for (size_t i = 0; i < 6; ++i) v[i] = o.physical[i] * p_.axes[i].factor;
 	const GeometrySettings& g = p_.geometry;
 	if (g.mixEnabled) {
-		const double dg = gameScreenDistance(g.screenWidth, g.gameFov) / 100.0; // metres
+		const double dg = screenView(g).gameDistance / 100.0; // metres
 		if (dg > 0) {
 			v[kYawAxis] += -std::atan(head.eyeDisplacement.x / dg) * kRadToDeg * g.mixYaw;
 			v[kPitchAxis] += -std::atan(head.eyeDisplacement.y / dg) * kRadToDeg * g.mixPitch;

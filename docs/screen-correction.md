@@ -222,22 +222,63 @@ otherwise the first telemetry block that exists (FlyPT/SimHub, SRS, Yaw, Roto VR
 setup" follows the driver's ini strictly. Or pick one. Also here: latency (how long the rig lags
 the telemetry), constant pitch, and the six telemetry gains (1 = as published, negative inverts).
 
-**Screen and game camera.** Screen width, eye-to-screen distance and the game's horizontal field
-of view for that screen. With all three entered, the page tells you the physically correct FOV,
-`2 · atan(width / (2 · distance))`, and at what distance the game currently renders as if you sat.
-If they differ, set the game FOV to the correct value or compensate with the axis factors.
+**Screen and game camera.** The screen layout, its size, your distance and the game's field of
+view. From these the page tells you the physically correct FOV, at what distance the game
+currently renders as if you sat, and how much of your view the screens cover. If the game's FOV
+differs from the correct one, set it in the game or compensate with the axis factors.
+
+| Field | Meaning |
+|---|---|
+| Screens | One flat screen, triple screens, or one curved screen. |
+| Screen width | Visible picture width. Triple: of one screen. Curved: measured straight from edge to edge. |
+| Screen height | Visible picture height. Needed when the game's FOV is vertical. |
+| Eye-to-screen distance | From your eyes to the middle of the (centre) screen. |
+| Bezel gap | Triple only: the gap between the pictures of two neighbouring screens, both bezels together. |
+| Side screen angle | Triple only: how far the side screens are turned towards you; 0 = all three in a line. |
+| Curve radius | Curved only: from the monitor's specification, 1000R = 100 cm, 1800R = 180 cm. |
+| Game FOV is | Horizontal (one screen), horizontal across all three screens, or vertical. |
+| In-game FOV | The value set in the game. |
+
+**Which FOV type.** Many sims set a vertical FOV; others a horizontal one. A game with its own
+triple-screen mode renders each screen separately: its FOV is per screen ("Horizontal, one
+screen" or "Vertical"), and you also enter the side angle and bezel there — the page repeats the
+values to use. A game without triple-screen support, run across three screens through the graphics
+driver (NVIDIA Surround, AMD Eyefinity), renders one wide image: choose "Horizontal, across all three
+screens".
+
+**How it is calculated.** The game's picture is spread evenly over the screen surface, so the
+picture is life size where you look straight ahead when the size the game's FOV value spans, seen
+from your distance, subtends exactly that FOV:
+
+```
+extent  = width                            one flat screen, or each screen of a triple
+        = 3 · width + 2 · bezel            one image across triple screens
+        = 2 · R · asin(width / (2 · R))    curved screen: the arc length
+        = height                           vertical FOV (any layout)
+D_game      = extent / (2 · tan(game_fov / 2))      distance at which the game image is life size
+correct FOV = 2 · atan(extent / (2 · eye_distance))
+```
+
+The coverage is the horizontal angle from your eyes to the outer edges: for triples, the side
+screen is hinged at the centre screen's edge (plus the bezel) and turned by the side angle; for a
+curved screen the edges come towards you by `R · (1 − cos(asin(width / 2R)))`.
+
+Limits of the model: on a curved screen a flat game image is life size in the middle and slightly
+compressed towards the edges; one wide image on angled side screens is life size only on the
+centre screen. Screen correction works with the middle of the view, where these effects are
+smallest.
 
 **Translation → rotation mixing.** For games that accept only head rotation. The eye's sideways
 and vertical displacement is turned into the yaw and pitch that would shift the picture by the
 same amount on the screen:
 
 ```
-D = screen_width / (2 · tan(game_fov / 2))      distance at which the screen subtends the game's FOV
+D = D_game (see above)      distance at which the game image is life size
 yaw   += −atan(d_x / D) · mix_yaw
 pitch += −atan(d_y / D) · mix_pitch
 ```
 
-It needs the screen width and the in-game FOV. The page shows what 1 cm of eye movement becomes in
+It needs the screen size and the in-game FOV. The page shows what 1 cm of eye movement becomes in
 degrees. This is an approximation: a rotation shifts the whole picture, a real translation shifts
 near objects more than far ones.
 
@@ -340,7 +381,7 @@ Three starter profiles are created on first run. They are starting points, not p
 | Profile | Content |
 |---|---|
 | Default | Full 6-DOF correction through FreeTrack. For games with positional head tracking. |
-| Rotation only | Translation axes off, mixing on. For games that accept head rotation only. Needs screen width and in-game FOV. |
+| Rotation only | Translation axes off, mixing on. For games that accept head rotation only. Needs the screen size and in-game FOV. |
 | vJoy look axes | FreeTrack off, vJoy on, ranges ±45° and ±25 cm. |
 
 `[app]`:
@@ -367,7 +408,12 @@ Three starter profiles are created on first run. They are starting points, not p
 | `geometry_from_vr` | 0 | bool | Informational: the eye point was imported. |
 | `eye_forward`, `eye_up`, `eye_right` | 0 | −500 – 500 cm | Eye point relative to the pivot. |
 | `trim_forward`, `trim_up`, `trim_right` | 0 | −200 – 200 cm | Fine trim. |
-| `screen_width`, `eye_distance` | 0 | 0 – 2000 cm | 0 = unknown. |
+| `screen_layout` | `single` | `single`, `triple`, `curved` | Screen arrangement. |
+| `screen_width`, `screen_height`, `eye_distance` | 0 | 0 – 2000 cm | 0 = unknown. Curved: width straight edge to edge. |
+| `bezel` | 0 | 0 – 50 cm | Triple: gap between neighbouring pictures. |
+| `side_angle` | 0 | 0 – 89° | Triple: side screens turned towards you. |
+| `curve_radius` | 0 | 0 – 10000 cm | Curved: 1000R = 100. 0 = treated as flat. |
+| `game_fov_type` | `horizontal` | `horizontal`, `horizontal_total`, `vertical` | What `game_fov` measures. |
 | `game_fov` | 0 | 0 – 179° | 0 = unknown. |
 | `mix_enabled`, `mix_yaw`, `mix_pitch` | 0, 1, 1 | ±2.5 | Mixing. |
 | `<axis>.enabled`, `.factor`, `.source`, `.invert_pre`, `.invert_post`, `.zero`, `.limit`, `.max_input`, `.max_output`, `.asymmetric`, `.points`, `.points_alt` | | | Per axis, `<axis>` = `tx`, `ty`, `tz`, `yaw`, `pitch`, `roll`. Points are `x,y; x,y; …`. |

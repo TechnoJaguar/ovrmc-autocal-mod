@@ -397,6 +397,90 @@ void testModel() {
 		m.configure(p);
 		CHECK_NEAR(m.step(TrackerType::FlyPt, Dof{100, 0, 50, 0, 0, 0}, 0.004).output[kYawAxis], 0, 1e-9);
 	}
+	{ // screen layouts: FOV extent, game distance, correct FOV, coverage
+		GeometrySettings g;
+		g.screenWidth = 100;
+		g.eyeDistance = 50;
+		g.gameFov = 90;
+		ScreenView v = screenView(g); // single flat: unchanged from before
+		CHECK_NEAR(v.fovExtent, 100, 1e-12);
+		CHECK_NEAR(v.gameDistance, 50, 1e-9);
+		CHECK_NEAR(v.correctFov, 90, 1e-9);
+		CHECK_NEAR(v.coverage, 90, 1e-9);
+		CHECK_NEAR(v.scale, 1, 1e-9);
+
+		// vertical FOV uses the height
+		g.fovType = FovType::Vertical;
+		CHECK_NEAR(screenView(g).gameDistance, 0, 0); // height unknown
+		g.screenHeight = 50;
+		g.gameFov = 2 * std::atan(25.0 / 50.0) * kRadToDeg;
+		v = screenView(g);
+		CHECK_NEAR(v.gameDistance, 50, 1e-9);
+		CHECK_NEAR(v.correctFov, g.gameFov, 1e-9);
+		CHECK_NEAR(v.coverage, 90, 1e-9); // coverage stays horizontal
+
+		// triple, flat in one plane, no bezel: covers like one 300 cm screen
+		g = GeometrySettings{};
+		g.layout = ScreenLayout::Triple;
+		g.screenWidth = 100;
+		g.eyeDistance = 50;
+		g.gameFov = 90;
+		v = screenView(g);
+		CHECK_NEAR(v.fovExtent, 100, 1e-12); // per-screen FOV
+		CHECK_NEAR(v.gameDistance, 50, 1e-9);
+		CHECK_NEAR(v.coverage, 2 * std::atan(150.0 / 50.0) * kRadToDeg, 1e-9);
+		// one wide image across all three: extent 3W + 2 bezels
+		g.bezel = 2;
+		g.fovType = FovType::HorizontalTotal;
+		v = screenView(g);
+		CHECK_NEAR(v.fovExtent, 304, 1e-12);
+		CHECK_NEAR(v.correctFov, 2 * std::atan(152.0 / 50.0) * kRadToDeg, 1e-9);
+		// side screens turned 60 deg: far edge from the hinge geometry
+		g.fovType = FovType::Horizontal;
+		g.bezel = 0;
+		g.sideAngle = 60;
+		v = screenView(g);
+		const double x = 50 + 100 * std::cos(60 * kDegToRad), z = 50 - 100 * std::sin(60 * kDegToRad);
+		CHECK_NEAR(v.coverage, 2 * std::atan2(x, z) * kRadToDeg, 1e-9);
+		CHECK(v.coverage > 180); // the side screens reach past the eye line
+		// angling the side screens always widens the view
+		GeometrySettings inLine = g;
+		inLine.sideAngle = 0;
+		CHECK(v.coverage > screenView(inLine).coverage);
+		// the per-screen game distance does not depend on the side angle
+		CHECK_NEAR(v.gameDistance, screenView(inLine).gameDistance, 1e-12);
+
+		// curved: 1000R, chord 100 cm
+		g = GeometrySettings{};
+		g.layout = ScreenLayout::Curved;
+		g.screenWidth = 100;
+		g.curveRadius = 100;
+		g.eyeDistance = 100; // sitting at the curve centre
+		const double arc = 2 * 100 * std::asin(0.5);
+		CHECK_NEAR(curvedArcWidth(100, 100), arc, 1e-12);
+		CHECK_NEAR(curvedArcWidth(100, 0), 100, 0);  // radius unknown: flat
+		CHECK_NEAR(curvedArcWidth(300, 100), 300, 0); // impossible: flat
+		g.gameFov = 2 * std::atan(arc / 2 / 100) * kRadToDeg;
+		v = screenView(g);
+		CHECK_NEAR(v.fovExtent, arc, 1e-12);
+		CHECK_NEAR(v.gameDistance, 100, 1e-9);
+		CHECK_NEAR(v.scale, 1, 1e-9);
+		// at the curve centre the screen covers exactly its arc angle: 2 asin(c / 2R)
+		CHECK_NEAR(v.coverage, 2 * std::asin(0.5) * kRadToDeg, 1e-9);
+		// a curved screen covers more than a flat one of the same chord
+		GeometrySettings flat = g;
+		flat.layout = ScreenLayout::Single;
+		CHECK(v.coverage > screenView(flat).coverage);
+		// the mixing distance follows the layout
+		Profile p;
+		p.geometry = g;
+		p.geometry.mixEnabled = true;
+		for (size_t i = 0; i < 3; ++i) p.axes[i].enabled = false;
+		Model m;
+		m.configure(p);
+		const ModelOutput o = m.step(TrackerType::FlyPt, Dof{100, 0, 0, 0, 0, 0}, 0.004);
+		CHECK_NEAR(o.output[kYawAxis], -std::atan(0.1 / 1.0) * kRadToDeg, 1e-6);
+	}
 	{ // centre
 		Profile p;
 		p.geometry.eyeUp = 40;

@@ -40,6 +40,22 @@ void setLeverArm(GeometrySettings& g, const Vec3& leverMetres, bool fromVr);
 double gameScreenDistance(double screenWidth, double gameFovDeg);
 // Physically correct horizontal FOV for a screen of that width seen from that distance (degrees).
 double physicalFov(double screenWidth, double eyeDistance);
+// Arc length of a curved screen from its straight edge-to-edge width and radius (same unit).
+// Falls back to the chord when the radius is unknown or too small for that chord.
+double curvedArcWidth(double chord, double radius);
+
+// What the screen layout means for the game camera. All lengths in cm, angles in degrees, 0 = unknown.
+// Pixels are spread evenly over the screen surface, so near the centre of the view the game image is
+// life size when the physical size its FOV value spans (`fovExtent`), seen from the eye distance,
+// subtends exactly that FOV.
+struct ScreenView {
+	double fovExtent = 0;    // physical size the game's FOV value spans (width, arc, total width or height)
+	double gameDistance = 0; // D_g: eye distance at which the game image is life size at the centre
+	double correctFov = 0;   // the game FOV value (of the profile's FovType) that is life size here
+	double coverage = 0;     // horizontal angle all screens together cover from the eye
+	double scale = 0;        // eyeDistance / gameDistance: on-screen motion relative to life size
+};
+ScreenView screenView(const GeometrySettings& g);
 
 // The physically correct head pose for a rig pose (before any user factor), plus the eye
 // displacement it was derived from.

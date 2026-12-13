@@ -779,36 +779,103 @@ QWidget* MainWindow::buildGeometry() {
 		auto* grid = new QGridLayout();
 		grid->setHorizontalSpacing(12);
 		grid->setVerticalSpacing(8);
-		addRow(grid, 0, QStringLiteral("Screen width"),
-		       boundSpin(0, 2000, 1, 1, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.screenWidth; }),
-		       QStringLiteral("visible width of the centre screen"));
-		addRow(grid, 1, QStringLiteral("Eye-to-screen distance"),
-		       boundSpin(0, 2000, 1, 1, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.eyeDistance; }));
-		addRow(grid, 2, QStringLiteral("In-game horizontal FOV"),
-		       boundSpin(0, 179, 1, 1, QStringLiteral("°"), [](Profile& p) -> double& { return p.geometry.gameFov; }),
-		       QStringLiteral("of that screen"));
+		addRow(grid, 0, QStringLiteral("Screens"),
+		       boundCombo({{QStringLiteral("One flat screen"), static_cast<int>(ScreenLayout::Single)},
+		                   {QStringLiteral("Triple screens"), static_cast<int>(ScreenLayout::Triple)},
+		                   {QStringLiteral("One curved screen"), static_cast<int>(ScreenLayout::Curved)}},
+		                  [](Profile& p) { return static_cast<int>(p.geometry.layout); },
+		                  [](Profile& p, int v2) { p.geometry.layout = static_cast<ScreenLayout>(v2); }));
+		// Own labels (not addRow) so rows can be renamed and hidden per layout; hints are tooltips.
+		const auto ownRow = [grid](int r, const QString& label, QWidget* field, const QString& tip) {
+			auto* l = new QLabel(label);
+			l->setToolTip(tip);
+			field->setToolTip(tip);
+			grid->addWidget(l, r, 0);
+			grid->addWidget(field, r, 1);
+			return l;
+		};
+		auto* widthLabel = ownRow(1, QStringLiteral("Screen width"),
+		                          boundSpin(0, 2000, 1, 1, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.screenWidth; }),
+		                          QStringLiteral("Visible picture width. Triple: one screen. Curved: measured straight from edge to edge."));
+		ownRow(2, QStringLiteral("Screen height"),
+		       boundSpin(0, 2000, 1, 1, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.screenHeight; }),
+		       QStringLiteral("Visible picture height. Needed when the game's FOV is vertical."));
+		ownRow(3, QStringLiteral("Eye-to-screen distance"),
+		       boundSpin(0, 2000, 1, 1, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.eyeDistance; }),
+		       QStringLiteral("From your eyes to the middle of the (centre) screen."));
+		auto* bezel = boundSpin(0, 50, 0.1, 1, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.bezel; });
+		auto* bezelLabel = ownRow(4, QStringLiteral("Bezel gap"), bezel,
+		                          QStringLiteral("Gap between the pictures of two neighbouring screens (both bezels together)."));
+		auto* side = boundSpin(0, 89, 1, 1, QStringLiteral("°"), [](Profile& p) -> double& { return p.geometry.sideAngle; });
+		auto* sideLabel = ownRow(5, QStringLiteral("Side screen angle"), side,
+		                         QStringLiteral("How far the side screens are turned towards you. 0 = all three in one line."));
+		auto* radius = boundSpin(0, 10000, 10, 0, QStringLiteral("cm"), [](Profile& p) -> double& { return p.geometry.curveRadius; });
+		auto* radiusLabel = ownRow(6, QStringLiteral("Curve radius"), radius,
+		                           QStringLiteral("From the monitor's spec: 1000R = 100 cm, 1500R = 150 cm, 1800R = 180 cm."));
+		auto* fovType = boundCombo({{QStringLiteral("Horizontal, one screen"), static_cast<int>(FovType::Horizontal)},
+		                            {QStringLiteral("Horizontal, across all three screens"), static_cast<int>(FovType::HorizontalTotal)},
+		                            {QStringLiteral("Vertical"), static_cast<int>(FovType::Vertical)}},
+		                           [](Profile& p) { return static_cast<int>(p.geometry.fovType); },
+		                           [](Profile& p, int v2) { p.geometry.fovType = static_cast<FovType>(v2); });
+		addRow(grid, 7, QStringLiteral("Game FOV is"), fovType);
+		addRow(grid, 8, QStringLiteral("In-game FOV"),
+		       boundSpin(0, 179, 1, 1, QStringLiteral("°"), [](Profile& p) -> double& { return p.geometry.gameFov; }));
 		v->addLayout(grid);
 		auto* fovInfo = new QLabel();
 		fovInfo->setWordWrap(true);
 		v->addWidget(fovInfo);
-		derived_.push_back([this, fovInfo] {
+		auto* coverInfo = mutedLabel(QString());
+		coverInfo->setWordWrap(true);
+		v->addWidget(coverInfo);
+		derived_.push_back([this, fovInfo, coverInfo, widthLabel, bezel, bezelLabel, side, sideLabel, radius, radiusLabel] {
 			const GeometrySettings& g = prof().geometry;
-			const double dg = gameScreenDistance(g.screenWidth, g.gameFov);
-			const double pf = physicalFov(g.screenWidth, g.eyeDistance);
-			if (dg <= 0 || pf <= 0) {
+			const bool triple = g.layout == ScreenLayout::Triple, curved = g.layout == ScreenLayout::Curved;
+			for (QWidget* w : {static_cast<QWidget*>(bezel), static_cast<QWidget*>(bezelLabel), static_cast<QWidget*>(side),
+			                   static_cast<QWidget*>(sideLabel)})
+				w->setVisible(triple);
+			radius->setVisible(curved);
+			radiusLabel->setVisible(curved);
+			widthLabel->setText(triple ? QStringLiteral("Width of one screen")
+			                           : curved ? QStringLiteral("Width, edge to edge") : QStringLiteral("Screen width"));
+			const ScreenView sv = screenView(g);
+			const QString kind = g.fovType == FovType::Vertical ? QStringLiteral("vertical")
+			                     : g.fovType == FovType::HorizontalTotal && triple ? QStringLiteral("horizontal (all three screens)")
+			                                                                        : QStringLiteral("horizontal");
+			if (sv.coverage > 0) {
+				QString c = QStringLiteral("Your screens cover %1° of your view horizontally.").arg(sv.coverage, 0, 'f', 0);
+				if (triple && g.fovType == FovType::Horizontal)
+					c += QStringLiteral(" In the game's triple-screen settings use a side angle of %1°, a bezel of %2 cm and the "
+					                    "%3° FOV per screen above.")
+					         .arg(g.sideAngle, 0, 'f', 0)
+					         .arg(g.bezel, 0, 'f', 1)
+					         .arg(sv.correctFov, 0, 'f', 1);
+				else if (triple && g.fovType == FovType::HorizontalTotal && g.sideAngle > 0)
+					c += QStringLiteral(" One wide image on angled side screens is only life size in the middle; the side "
+					                    "screens look stretched. Use the game's triple-screen mode if it has one.");
+				else if (curved)
+					c += QStringLiteral(" On a curved screen the game image is life size in the middle and slightly "
+					                    "compressed towards the edges.");
+				coverInfo->setText(c);
+			} else {
+				coverInfo->setText(QString());
+			}
+			if (sv.gameDistance <= 0 || sv.correctFov <= 0) {
 				fovInfo->setStyleSheet(colorCss(kMuted));
-				fovInfo->setText(QStringLiteral("Enter all three values to compare the game's FOV with the physically correct one."));
+				fovInfo->setText(g.fovType == FovType::Vertical && !(g.screenHeight > 0)
+				                     ? QStringLiteral("A vertical FOV needs the screen height.")
+				                     : QStringLiteral("Enter the screen size, distance and in-game FOV to compare the game's "
+				                                      "FOV with the physically correct one."));
 				return;
 			}
-			const double gain = g.eyeDistance / dg;
-			const bool ok = std::fabs(gain - 1.0) < 0.1;
+			const bool ok = std::fabs(sv.scale - 1.0) < 0.1;
 			fovInfo->setStyleSheet(colorCss(ok ? kOk : kWarn));
-			fovInfo->setText(QStringLiteral("Physically correct FOV for this screen: %1°. The game renders as if you sat %2 cm "
-			                                "from the screen (you sit at %3 cm): on-screen motion is %4x life size%5")
-			                     .arg(pf, 0, 'f', 1)
-			                     .arg(dg, 0, 'f', 0)
+			fovInfo->setText(QStringLiteral("Physically correct %1 FOV: %2°. The game renders as if you sat %3 cm "
+			                                "from the screen (you sit at %4 cm): on-screen motion is %5x life size%6")
+			                     .arg(kind)
+			                     .arg(sv.correctFov, 0, 'f', 1)
+			                     .arg(sv.gameDistance, 0, 'f', 0)
 			                     .arg(g.eyeDistance, 0, 'f', 0)
-			                     .arg(gain, 0, 'f', 2)
+			                     .arg(sv.scale, 0, 'f', 2)
 			                     .arg(ok ? QStringLiteral(" - good.")
 			                             : QStringLiteral(". Set the game FOV to the correct value, or compensate with the factors on the Axes page.")));
 		});
@@ -819,7 +886,7 @@ QWidget* MainWindow::buildGeometry() {
 		QFrame* card = makeCard(QStringLiteral("Translation → rotation mixing"), &v,
 		                        QStringLiteral("For games that only accept head rotation: the eye's sideways and vertical movement "
 		                                       "is turned into a little yaw and pitch, yaw −= atan(dₓ / D), "
-		                                       "pitch −= atan(dᵧ / D), with D from screen width and game FOV."));
+		                                       "pitch −= atan(dᵧ / D), with D from the screen size and game FOV."));
 		v->addWidget(boundCheck(QStringLiteral("Mix sideways / vertical eye movement into yaw / pitch"),
 		                        [](Profile& p) -> bool& { return p.geometry.mixEnabled; }));
 		auto* grid = new QGridLayout();
@@ -834,8 +901,8 @@ QWidget* MainWindow::buildGeometry() {
 		v->addWidget(mixInfo);
 		derived_.push_back([this, mixInfo] {
 			const GeometrySettings& g = prof().geometry;
-			const double dg = gameScreenDistance(g.screenWidth, g.gameFov);
-			if (dg <= 0) mixInfo->setText(QStringLiteral("Needs the screen width and the in-game FOV above."));
+			const double dg = screenView(g).gameDistance;
+			if (dg <= 0) mixInfo->setText(QStringLiteral("Needs the screen size and the in-game FOV above."));
 			else mixInfo->setText(QStringLiteral("D = %1 cm: 1 cm of eye movement becomes %2°.").arg(dg, 0, 'f', 0).arg(std::atan(1.0 / dg) * kRadToDeg, 0, 'f', 2));
 		});
 		rightCol->addWidget(card);

@@ -137,9 +137,14 @@ Profile demoProfile() {
 	p.geometry.eyeUp = 47;
 	p.geometry.eyeForward = -23;
 	p.geometry.fromVr = true;
-	p.geometry.screenWidth = 120;
+	p.geometry.layout = ScreenLayout::Triple; // three 32" 16:9 screens
+	p.geometry.screenWidth = 70.8;
+	p.geometry.screenHeight = 39.8;
 	p.geometry.eyeDistance = 75;
-	p.geometry.gameFov = 60;
+	p.geometry.bezel = 1.5;
+	p.geometry.sideAngle = 50;
+	p.geometry.fovType = FovType::Vertical;
+	p.geometry.gameFov = 30;
 	p.axes[kYawAxis].maxInput = 30;
 	p.axes[kYawAxis].maxOutput = 90;
 	p.axes[kYawAxis].points = {{3, 0}, {12, 9}, {22, 24}, {30, 30}};

@@ -79,7 +79,7 @@ the zip and run `install.bat` ([install guide](docs/install.md)).
 </tr>
 <tr>
 <td align="center">Live telemetry, head pose and outputs</td>
-<td align="center">Pivot (imported from the VR calibration or set by eye), screen and FOV</td>
+<td align="center">Pivot (from the VR calibration or by eye), single / triple / curved screens and FOV</td>
 </tr>
 <tr>
 <td><img src="docs/images/screen-axes.png" alt="Per-axis mapping curve editor"></td>
@@ -119,6 +119,9 @@ the zip and run `install.bat` ([install guide](docs/install.md)).
   calibration or set it by eye with roll and pitch tests.
 - Per-axis compensation factor, mapping curves, Accela / EWMA / simple smoothing, optional
   translation-to-rotation mixing for games without positional head tracking.
+- Single, triple (bezel and side angle) and curved (radius) screens, with horizontal, total
+  horizontal or vertical game FOV: shows the physically correct FOV and how much of your view the
+  screens cover.
 - Outputs: FreeTrack 2.0, TrackIR interface (own client DLLs), vJoy, opentrack-format UDP.
 - Profiles per game.
 

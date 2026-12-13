@@ -590,8 +590,14 @@ void testSettings() {
 	p.geometry.eyeRight = 1.5;
 	p.geometry.trimUp = -2;
 	p.geometry.trimForward = 0.5;
+	p.geometry.layout = ScreenLayout::Triple;
 	p.geometry.screenWidth = 119.5;
+	p.geometry.screenHeight = 67.25;
 	p.geometry.eyeDistance = 70;
+	p.geometry.bezel = 2.5;
+	p.geometry.sideAngle = 52;
+	p.geometry.curveRadius = 180;
+	p.geometry.fovType = FovType::Vertical;
 	p.geometry.gameFov = 58.5;
 	p.geometry.mixEnabled = true;
 	p.geometry.mixYaw = 0.75;

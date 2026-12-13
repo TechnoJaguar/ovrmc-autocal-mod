@@ -28,6 +28,26 @@ struct SourceSettings {
 	bool operator==(const SourceSettings&) const = default;
 };
 
+// Screen arrangement.
+//   Single: one flat screen.
+//   Triple: three equal flat screens; the side screens are turned towards the driver by
+//           GeometrySettings::sideAngle (0 = all three in one plane), with a gap `bezel` between
+//           the visible images of neighbouring screens.
+//   Curved: one screen curved around the driver with radius `curveRadius` (1000R = 100 cm);
+//           screenWidth is then the straight edge-to-edge width.
+enum class ScreenLayout { Single = 0, Triple, Curved };
+// What the game's FOV value measures.
+//   Horizontal:      horizontal FOV of one screen (single / curved screen, or each screen of a
+//                    game's own triple-screen mode)
+//   HorizontalTotal: horizontal FOV of one wide image stretched across all three screens
+//                    (games without triple-screen support, e.g. on NVIDIA Surround / AMD Eyefinity)
+//   Vertical:        vertical FOV (many sims set the FOV this way)
+enum class FovType { Horizontal = 0, HorizontalTotal, Vertical };
+const char* screenLayoutName(ScreenLayout l);
+bool parseScreenLayout(const std::string& s, ScreenLayout& out);
+const char* fovTypeName(FovType t);
+bool parseFovType(const std::string& s, FovType& out);
+
 struct GeometrySettings {
 	bool fromVr = false;   // informational: lever arm was imported from the VR calibration
 	// Eye point relative to the rig's centre of rotation, cm ("point of rotation offsets").
@@ -35,9 +55,15 @@ struct GeometrySettings {
 	// By-eye fine trim added on top, cm.
 	double trimForward = 0, trimUp = 0, trimRight = 0;
 	// Screen / game camera.
-	double screenWidth = 0;  // cm, visible width of the (centre) screen; 0 = unknown
-	double eyeDistance = 0;  // cm, eye to screen; 0 = unknown
-	double gameFov = 0;      // degrees, horizontal field of view set in the game; 0 = unknown
+	ScreenLayout layout = ScreenLayout::Single;
+	double screenWidth = 0;  // cm, visible width of the (centre) screen; curved: straight edge to edge; 0 = unknown
+	double screenHeight = 0; // cm, visible height; needed for a vertical game FOV; 0 = unknown
+	double eyeDistance = 0;  // cm, eye to the centre of the (centre) screen; 0 = unknown
+	double bezel = 0;        // cm, triple: gap between the images of neighbouring screens
+	double sideAngle = 0;    // degrees, triple: side screens turned towards the driver (0 = flat)
+	double curveRadius = 0;  // cm, curved: radius of curvature (1000R = 100 cm); 0 = unknown
+	FovType fovType = FovType::Horizontal;
+	double gameFov = 0;      // degrees, field of view set in the game (see fovType); 0 = unknown
 	// Translation -> rotation mixing for games without positional head tracking.
 	bool mixEnabled = false;
 	double mixYaw = 1.0;     // gain on  -atan(d_x / D_g)

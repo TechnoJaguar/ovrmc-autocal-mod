@@ -157,8 +157,18 @@ void readProfile(const Section& sec, Profile& p) {
 	r.get("trim_forward", g.trimForward, -200.0, 200.0);
 	r.get("trim_up", g.trimUp, -200.0, 200.0);
 	r.get("trim_right", g.trimRight, -200.0, 200.0);
+	std::string layout;
+	r.get("screen_layout", layout);
+	if (!layout.empty()) parseScreenLayout(layout, g.layout);
 	r.get("screen_width", g.screenWidth, 0.0, 2000.0);
+	r.get("screen_height", g.screenHeight, 0.0, 2000.0);
 	r.get("eye_distance", g.eyeDistance, 0.0, 2000.0);
+	r.get("bezel", g.bezel, 0.0, 50.0);
+	r.get("side_angle", g.sideAngle, 0.0, 89.0);
+	r.get("curve_radius", g.curveRadius, 0.0, 10000.0);
+	std::string fovType;
+	r.get("game_fov_type", fovType);
+	if (!fovType.empty()) parseFovType(fovType, g.fovType);
 	r.get("game_fov", g.gameFov, 0.0, 179.0);
 	r.get("mix_enabled", g.mixEnabled);
 	r.get("mix_yaw", g.mixYaw, -kFactorLimit, kFactorLimit);
@@ -250,8 +260,16 @@ void writeProfile(std::ostream& os, const Profile& p) {
 	os << "trim_forward = " << num(g.trimForward) << "\n";
 	os << "trim_up = " << num(g.trimUp) << "\n";
 	os << "trim_right = " << num(g.trimRight) << "\n";
+	os << "; screens: single, triple or curved; cm and degrees\n";
+	os << "screen_layout = " << screenLayoutName(g.layout) << "\n";
 	os << "screen_width = " << num(g.screenWidth) << "\n";
+	os << "screen_height = " << num(g.screenHeight) << "\n";
 	os << "eye_distance = " << num(g.eyeDistance) << "\n";
+	os << "bezel = " << num(g.bezel) << "\n";
+	os << "side_angle = " << num(g.sideAngle) << "\n";
+	os << "curve_radius = " << num(g.curveRadius) << "\n";
+	os << "; game FOV: horizontal (one screen), horizontal_total (one image across three screens), vertical\n";
+	os << "game_fov_type = " << fovTypeName(g.fovType) << "\n";
 	os << "game_fov = " << num(g.gameFov) << "\n";
 	os << "mix_enabled = " << (g.mixEnabled ? 1 : 0) << "\n";
 	os << "mix_yaw = " << num(g.mixYaw) << "\n";
@@ -322,6 +340,44 @@ bool parseSourceType(const std::string& sIn, SourceType& out) {
 	for (SourceType t : {SourceType::Auto, SourceType::Main, SourceType::Yaw, SourceType::Srs, SourceType::FlyPt,
 	                     SourceType::RotoVr}) {
 		if (s == sourceTypeName(t)) {
+			out = t;
+			return true;
+		}
+	}
+	return false;
+}
+
+const char* screenLayoutName(ScreenLayout l) {
+	switch (l) {
+	case ScreenLayout::Triple: return "triple";
+	case ScreenLayout::Curved: return "curved";
+	default: return "single";
+	}
+}
+
+bool parseScreenLayout(const std::string& sIn, ScreenLayout& out) {
+	const std::string s = lower(trim(sIn));
+	for (ScreenLayout l : {ScreenLayout::Single, ScreenLayout::Triple, ScreenLayout::Curved}) {
+		if (s == screenLayoutName(l)) {
+			out = l;
+			return true;
+		}
+	}
+	return false;
+}
+
+const char* fovTypeName(FovType t) {
+	switch (t) {
+	case FovType::HorizontalTotal: return "horizontal_total";
+	case FovType::Vertical: return "vertical";
+	default: return "horizontal";
+	}
+}
+
+bool parseFovType(const std::string& sIn, FovType& out) {
+	const std::string s = lower(trim(sIn));
+	for (FovType t : {FovType::Horizontal, FovType::HorizontalTotal, FovType::Vertical}) {
+		if (s == fovTypeName(t)) {
 			out = t;
 			return true;
 		}
