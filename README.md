@@ -68,7 +68,8 @@ published at <https://github.com/TechnoJaguar/ovrmc-autocal-mod>.
 Be aware of how narrow the real-world testing is.
 
 **Tested on one real system:** a Valve lighthouse-tracked headset, SimHub driving a 6DOF platform,
-telemetry taken from SimHub's motion-compensation output. On that system the automatic pivot
+telemetry taken from SimHub's motion-compensation output, with the wizard driving the rig as
+DiRT Rally 2.0 through SimHub. On that system the automatic pivot
 calibration matched the real pivot (the user's words: "dead on"), and the measured residual headset
 movement was 3–6 mm RMS against about 45 mm uncompensated. That measurement was taken with the
 earlier default filter settings.
@@ -93,8 +94,8 @@ earlier default filter settings.
 - SimHub can leak haptic effects (for example traction loss) into the pose it publishes. Use the
   vibration filter for that.
 - The built-in "Move the rig for me" sender emulates DiRT Rally 2.0 UDP telemetry or the Sim Racing
-  Studio API. An earlier version moved a real SimHub rig once. The current, smoother version has
-  not been tried on real hardware.
+  Studio API. The DiRT Rally 2.0 mode has been tested on a real rig through SimHub; the Sim Racing
+  Studio mode has only run against the simulator.
 - There is no in-headset chroma-key or crosshair as in OpenXR-MotionCompensation.
 
 ## Quick start

@@ -164,8 +164,8 @@ The rig has to tilt left/right and forward/back a few times. A few degrees is en
 
 The two "for me" choices lead to a safety page first.
 
-> The built-in sender moved a real SimHub rig once in an earlier version. The current, smoother
-> version has only run against the simulator. Prefer your motion software's own test for now.
+> "Move the rig for me (as DiRT Rally 2.0)" has been tested on a real rig through SimHub. The Sim
+> Racing Studio mode has only run against the simulator.
 
 ### 4b. Safety — "The rig is about to move"
 
