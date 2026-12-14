@@ -10,6 +10,7 @@
 #include <sstream>
 
 #include "../runtime/runtime.h"
+#include "games.h"
 
 namespace ovrmc::screen {
 
@@ -133,6 +134,13 @@ const char* filterName(FilterKind k) {
 void readProfile(const Section& sec, Profile& p) {
 	const Reader r{sec};
 	r.get("notes", p.notes);
+	std::string list;
+	r.get("games", list);
+	p.gameExes = parseExeList(list);
+	list.clear();
+	r.get("trackir_ids", list);
+	p.gameIds = parseIdList(list);
+	r.get("update_rate", p.updateRate, kMinUpdateRate, kMaxUpdateRate);
 	std::string src;
 	r.get("source", src);
 	if (!src.empty()) parseSourceType(src, p.source.type);
@@ -243,6 +251,11 @@ void readProfile(const Section& sec, Profile& p) {
 void writeProfile(std::ostream& os, const Profile& p) {
 	os << "[profile:" << p.name << "]\n";
 	os << "notes = " << escape(p.notes) << "\n";
+	os << "; games this profile is selected for automatically: executable names and TrackIR game ids\n";
+	os << "games = " << escape(formatExeList(p.gameExes)) << "\n";
+	os << "trackir_ids = " << formatIdList(p.gameIds) << "\n";
+	os << "; poses sent per second; best at the game's physics / frame rate (Assetto Corsa: 333)\n";
+	os << "update_rate = " << num(p.updateRate) << "\n";
 	os << "; telemetry source: auto, main, flypt, srs, yaw, rotovr\n";
 	os << "source = " << sourceTypeName(p.source.type) << "\n";
 	os << "; telemetry gains in the order sway surge heave yaw roll pitch\n";
@@ -527,6 +540,7 @@ bool loadScreenSettings(AppSettings& out, const std::filesystem::path& file, std
 			r.get("active_profile", s.activeProfile);
 			r.get("start_minimized", s.startMinimized);
 			r.get("auto_start", s.autoStart);
+			r.get("auto_switch", s.autoSwitch);
 			r.get("hotkey_centre", s.hotkeyCentre);
 			r.get("hotkey_toggle", s.hotkeyToggle);
 			int mode = static_cast<int>(s.registration);
@@ -564,6 +578,8 @@ bool saveScreenSettings(const AppSettings& s, const std::filesystem::path& file,
 	os << "active_profile = " << escape(s.activeProfile) << "\n";
 	os << "start_minimized = " << (s.startMinimized ? 1 : 0) << "\n";
 	os << "auto_start = " << (s.autoStart ? 1 : 0) << "\n";
+	os << "; select a game's profile automatically while the game runs\n";
+	os << "auto_switch = " << (s.autoSwitch ? 1 : 0) << "\n";
 	os << "; global hotkeys, e.g. CTRL+ALT+C; NONE disables\n";
 	os << "hotkey_centre = " << escape(s.hotkeyCentre) << "\n";
 	os << "hotkey_toggle = " << escape(s.hotkeyToggle) << "\n";

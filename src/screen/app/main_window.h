@@ -7,9 +7,12 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <set>
+#include <string>
 #include <vector>
 
 #include "../engine.h"
+#include "../games.h"
 #include "../outputs.h"
 #include "../profile.h"
 
@@ -97,7 +100,10 @@ private:
 	// ---- actions
 	void setOutputsRunning(bool on);
 	void importVrCalibration();
-	void selectProfile(const QString& name);
+	// manual = chosen by the user (the auto-switcher then keeps out of the way, see games.h).
+	void selectProfile(const QString& name, bool manual = true);
+	void pollGames();             // auto-switch profiles for running games
+	void createGameProfile();     // profile for the detected known game (suggestedPreset_)
 	void refreshProfileList();
 	void newProfile(bool duplicate);
 	void renameProfile();
@@ -127,6 +133,10 @@ private:
 	bool editAlt_ = false;
 	int setupStep_ = 0;
 	TestSignal testSignal_;
+	AutoSwitcher switcher_;
+	std::set<std::string> runningExes_;
+	const GamePreset* suggestedPreset_ = nullptr; // known game running without a profile of its own
+	QString switchStatus_;                         // last automatic switch, for the Home page
 
 	std::vector<std::function<void()>> loaders_;
 	std::vector<std::function<void()>> derived_;
@@ -144,6 +154,7 @@ private:
 	QLabel* setupImportResult_ = nullptr;
 	QTimer* liveTimer_ = nullptr;
 	QTimer* saveTimer_ = nullptr;
+	QTimer* gameTimer_ = nullptr;
 	QSystemTrayIcon* tray_ = nullptr;
 	unsigned long long liveCounter_ = 0;
 	unsigned showMessage_ = 0;

@@ -3,6 +3,7 @@
 #include <windows.h>
 #include <mmsystem.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <mutex>
@@ -86,6 +87,7 @@ struct Engine::Impl {
 	mutable std::mutex mtx;
 	std::thread thread;
 	std::atomic<bool> quit{false};
+	std::atomic<double> rateHz{250.0}; // ticks per second: the profile's update rate
 	bool threadRunning = false;
 
 	// configuration (guarded by mtx)
@@ -154,6 +156,8 @@ struct Engine::Impl {
 	}
 
 	void applyProfileLocked() {
+		const double r = profile.updateRate > 0 ? profile.updateRate : opt.rateHz;
+		rateHz.store(std::clamp(r > 1 ? r : 250.0, kMinUpdateRate, kMaxUpdateRate), std::memory_order_relaxed);
 		model.configure(profile);
 		conditioner.configure(profile.source.gain, profile.source.latency);
 	}
@@ -223,8 +227,9 @@ struct Engine::Impl {
 
 	void tick(double now) {
 		std::lock_guard lock(mtx);
-		double dt = lastTick > 0 ? now - lastTick : 1.0 / opt.rateHz;
-		if (dt <= 0) dt = 1.0 / opt.rateHz;
+		const double nominal = 1.0 / rateHz.load(std::memory_order_relaxed);
+		double dt = lastTick > 0 ? now - lastTick : nominal;
+		if (dt <= 0) dt = nominal;
 		lastTick = now;
 		const double inst = 1.0 / dt;
 		rateAvg = rateAvg > 0 ? rateAvg + 0.02 * (inst - rateAvg) : inst;
@@ -303,12 +308,12 @@ struct Engine::Impl {
 		// High-resolution waitable timer where available (Windows 10 1803+), Sleep(1) otherwise.
 		HANDLE timer = CreateWaitableTimerExW(nullptr, nullptr, 0x00000002 /*CREATE_WAITABLE_TIMER_HIGH_RESOLUTION*/,
 		                                      TIMER_ALL_ACCESS);
-		const double period = 1.0 / (opt.rateHz > 1 ? opt.rateHz : 250.0);
 		double next = secondsNow();
 		while (!quit.load(std::memory_order_relaxed)) {
 			double now = secondsNow();
 			tick(now);
-			next += period;
+			next += 1.0 / rateHz.load(std::memory_order_relaxed); // follows profile changes
+			if (next > now + 0.05) next = now;                       // rate raised a lot: no long wait
 			now = secondsNow();
 			if (next < now - 0.1) next = now; // fell far behind (suspend, debugger): do not burst
 			const double wait = next - now;

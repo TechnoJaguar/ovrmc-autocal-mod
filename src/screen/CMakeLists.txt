@@ -14,6 +14,7 @@ add_library(ovrmc_screen_core STATIC
 	spline.cpp spline.h
 	filters.cpp filters.h
 	profile.cpp profile.h
+	games.cpp games.h
 	model.cpp model.h
 	outputs.cpp outputs.h
 	engine.cpp engine.h
@@ -52,12 +53,12 @@ if(OVRMC_SCREEN_X86_CLIENTS AND CMAKE_GENERATOR MATCHES "Visual Studio")
 endif()
 
 if(OVRMC_BUILD_TESTS)
-	add_executable(ovrmc_screen_tests tests/screen_tests.cpp tests/test_math.cpp tests/test_io.cpp tests/test_util.h)
+	add_executable(ovrmc_screen_tests tests/screen_tests.cpp tests/test_math.cpp tests/test_io.cpp tests/test_games.cpp tests/test_util.h)
 	target_link_libraries(ovrmc_screen_tests PRIVATE ovrmc_screen_core)
 	target_compile_definitions(ovrmc_screen_tests PRIVATE "OVRMC_SCREEN_DIR=\"${SCREEN_DIR}\""
 		"OVRMC_SCREEN_CSV=\"${CMAKE_CURRENT_SOURCE_DIR}/data/facetracknoir supported games.csv\"")
 	add_dependencies(ovrmc_screen_tests ovrmc_ftclient)
-	set(_screen_groups spline model filters freetrack vjoy udp registry settings e2e)
+	set(_screen_groups spline model filters freetrack vjoy udp registry settings games e2e)
 	if(OVRMC_BUILD_NPCLIENT)
 		target_compile_definitions(ovrmc_screen_tests PRIVATE OVRMC_HAVE_NPCLIENT=1)
 		add_dependencies(ovrmc_screen_tests ovrmc_npclient ovrmc_trackir_dummy)

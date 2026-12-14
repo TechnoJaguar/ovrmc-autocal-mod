@@ -369,6 +369,43 @@ Sends opentrack's UDP format: per packet six little-endian doubles x, y, z (cm),
 (degrees). Default target `127.0.0.1:4242`. Anything that accepts opentrack's "UDP over network"
 output can receive it, including opentrack itself on another machine.
 
+## Game profiles and automatic switching
+
+Most games read head tracking the standard (opentrack) way, so one profile set up for your rig
+serves all of them. Some games read an axis with the opposite sign. For those, make a game profile
+that inverts that axis, and let the program switch to it while the game runs.
+
+- **Default profile = standard games.** Set the profile you use most for a game that follows the
+  standard convention, with no game-specific inversions.
+- **Game profile.** List the game's executable names (for example `acs.exe`) and/or the TrackIR id it
+  reports under **Use for games** on the Home page. **Add connected game** fills in the id of the
+  TrackIR game connected right now.
+- **Automatic switching** (Home page, on by default): every 2 s the program looks at the running
+  processes and the connected TrackIR game. When a game listed in a profile runs, that profile is
+  selected; when the game closes, the profile you had chosen before comes back. Executable names
+  are checked before TrackIR ids; when several profiles match, the first in the list wins.
+- **Choosing by hand** while a game profile is active keeps your choice until that game closes.
+- **Known games.** When a game from the built-in table runs and no profile lists it, the Home page
+  offers **Create "<game>" profile**. It copies the profile you chose (rig settings included) and
+  applies that game's inversions on top, so create it from a standard profile.
+- While a game profile is active, the settings file keeps the profile to return to as
+  `active_profile`, so the next start does not begin on a game's profile.
+- Rig settings (gains, eye point, smoothing) are copied, not shared: after recalibrating the rig,
+  update the game profiles too (or delete and re-create them).
+
+Built-in table (only games whose behaviour is known):
+
+| Game | Executables | TrackIR id | Inverted | Source |
+|---|---|---|---|---|
+| Assetto Corsa | `acs.exe`, `acs_x86.exe` | 1002 | Roll | Measured on a rig, Dec 2026: yaw, pitch, TX, TY, TZ standard, roll reversed. The game reports TrackIR id 1002, which opentrack's game list names "Lock-On: Modern Air Combat". |
+
+The NPClient DLLs pass every axis through unchanged, exactly as opentrack's do, so a game that
+reads an axis the other way does so with opentrack too. Research into other games found no other
+confirmed mismatch; reports for Assetto Corsa Competizione (2019) say yaw and pitch were inverted,
+unverified for current versions. See [game-axis-conventions.md](game-axis-conventions.md) for the
+sources. To check a game yourself, use the Test page's **Output axis** pulses: + yaw must look
+right, + pitch up, + roll tilt the head left, + TX move left, + TY up, + TZ back.
+
 ## Profiles and the settings file
 
 Settings live in `ScreenCorrection.ini` in the config folder (see
@@ -391,6 +428,7 @@ Three starter profiles are created on first run. They are starting points, not p
 | `active_profile` | `Default` | Selected profile. |
 | `start_minimized` | 0 | Start minimised to the tray. |
 | `auto_start` | 0 | Start the outputs when the program starts. |
+| `auto_switch` | 1 | Select game profiles automatically (see Game profiles). |
 | `hotkey_centre`, `hotkey_toggle` | `CTRL+ALT+C`, `CTRL+ALT+S` | Global hotkeys. `NONE` disables. |
 | `registration` | 0 | 0 = off, 1 = only while running, 2 = permanent. |
 | `register_freetrack`, `register_npclient` | 1, 1 | Which registry values are managed. |
@@ -401,6 +439,8 @@ Three starter profiles are created on first run. They are starting points, not p
 | Key | Default | Range | Meaning |
 |---|---|---|---|
 | `notes` | | | Free text. |
+| `games` | | | Executables this profile is selected for, `a.exe; b.exe`. |
+| `trackir_ids` | | | TrackIR game ids this profile is selected for, `1002; 2015`. |
 | `source` | `auto` | `auto`, `main`, `flypt`, `srs`, `yaw`, `rotovr` | Telemetry source. |
 | `gain` | `1 1 1 1 1 1` | | Gains: sway surge heave yaw roll pitch. |
 | `latency` | 0 | −1 – 1 s | Rig lag behind the telemetry. |

@@ -1,5 +1,6 @@
 #include "main_window.h"
 
+#include <algorithm>
 #include <QAction>
 #include <QApplication>
 #include <QCheckBox>
@@ -176,6 +177,7 @@ MainWindow::MainWindow(const WindowOptions& options, QWidget* parent)
 	if (!options_.profile.isEmpty() && settings_.find(options_.profile.toStdString()))
 		settings_.activeProfile = options_.profile.toStdString();
 	settings_.active();
+	switcher_.noteManualSelection(settings_.activeProfile); // the profile to return to after a game
 
 	// The main ini is only read (never created) here: it belongs to the VR driver.
 	std::error_code ec;
@@ -264,6 +266,10 @@ MainWindow::MainWindow(const WindowOptions& options, QWidget* parent)
 	saveTimer_->setSingleShot(true);
 	saveTimer_->setInterval(600);
 	connect(saveTimer_, &QTimer::timeout, this, [this] { saveNow(); });
+	gameTimer_ = new QTimer(this);
+	gameTimer_->setInterval(2000);
+	connect(gameTimer_, &QTimer::timeout, this, [this] { pollGames(); });
+	if (!options_.sandbox) gameTimer_->start();
 
 	reload();
 	showPage(0);
@@ -305,6 +311,7 @@ MainWindow::MainWindow(const WindowOptions& options, QWidget* parent)
 	}
 	refreshRegistration();
 	if (options_.startOutputs || (!options_.sandbox && settings_.autoStart)) setOutputsRunning(true);
+	pollGames();
 }
 
 MainWindow::~MainWindow() { shutdown(); }
@@ -641,8 +648,9 @@ void MainWindow::refreshProfileList() {
 	loading_ = was;
 }
 
-void MainWindow::selectProfile(const QString& name) {
+void MainWindow::selectProfile(const QString& name, bool manual) {
 	if (!settings_.find(name.toStdString())) return;
+	if (manual) switcher_.noteManualSelection(name.toStdString());
 	settings_.activeProfile = name.toStdString();
 	engine_->setProfile(prof());
 	engine_->clearCentre();
@@ -675,6 +683,7 @@ void MainWindow::renameProfile() {
 	                                     QLineEdit::Normal, QString::fromStdString(prof().name), &ok);
 	name = name.trimmed().remove(QLatin1Char('[')).remove(QLatin1Char(']'));
 	if (!ok || name.isEmpty() || settings_.find(name.toStdString())) return;
+	switcher_.renamed(prof().name, name.toStdString());
 	prof().name = name.toStdString();
 	settings_.activeProfile = name.toStdString();
 	refreshProfileList();
@@ -702,8 +711,55 @@ void MainWindow::scheduleSave() {
 void MainWindow::saveNow() {
 	if (options_.sandbox) return;
 	std::string err;
-	if (!saveScreenSettings(settings_, screenConfigPath(), &err) && sidebarStatus_)
+	// While a game profile is selected automatically, the file keeps the profile to return to, so the
+	// next start does not begin on a game's profile.
+	AppSettings toSave = settings_;
+	if (switcher_.automatic() && toSave.find(switcher_.returnTo())) toSave.activeProfile = switcher_.returnTo();
+	if (!saveScreenSettings(toSave, screenConfigPath(), &err) && sidebarStatus_)
 		sidebarStatus_->setText(QStringLiteral("Could not save settings: ") + QString::fromStdString(err));
+}
+
+// ---------- per-game profiles ----------
+
+void MainWindow::pollGames() {
+	if (options_.sandbox || !engine_) return;
+	runningExes_ = runningExecutables();
+	const int trackirId = engine_->snapshot().gameId;
+	if (settings_.autoSwitch) {
+		const AutoSwitcher::Decision d = switcher_.update(settings_.profiles, settings_.activeProfile, runningExes_, trackirId);
+		if (d.change && settings_.find(d.profile)) {
+			selectProfile(QString::fromStdString(d.profile), false);
+			refreshProfileList();
+			switchStatus_ = QStringLiteral("Switched to \"%1\" (%2).")
+			                    .arg(QString::fromStdString(d.profile), QString::fromStdString(d.reason));
+		}
+	}
+	suggestedPreset_ = nullptr;
+	if (const GamePreset* preset = findPreset(runningExes_, trackirId)) {
+		const bool covered = std::any_of(settings_.profiles.begin(), settings_.profiles.end(), [&](const Profile& p) {
+			return profileMatches(p, runningExes_, trackirId);
+		});
+		if (!covered) suggestedPreset_ = preset;
+	}
+}
+
+void MainWindow::createGameProfile() {
+	const GamePreset* preset = suggestedPreset_;
+	if (!preset) return;
+	// Derive from the profile the user chose (not from another game's profile).
+	const std::string baseName = switcher_.automatic() ? switcher_.returnTo() : settings_.activeProfile;
+	const Profile* base = settings_.find(baseName);
+	if (!base) base = &prof();
+	std::string name = preset->name;
+	for (int n = 2; settings_.find(name); ++n) name = std::string(preset->name) + " " + std::to_string(n);
+	settings_.profiles.push_back(profileFromPreset(*base, *preset, name));
+	refreshProfileList();
+	scheduleSave();
+	pollGames(); // switches to it right away when automatic switching is on
+	if (!settings_.autoSwitch) {
+		selectProfile(QString::fromStdString(name));
+		refreshProfileList();
+	}
 }
 
 void MainWindow::refreshLive() {

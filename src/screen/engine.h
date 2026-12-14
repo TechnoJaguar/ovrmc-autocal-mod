@@ -23,7 +23,7 @@ struct EngineOptions {
 	VjoyBackend* vjoyBackend = nullptr;
 	// Never acquire a real vJoy device / start TrackIR.exe / send UDP (used by --selftest).
 	bool dryOutputs = false;
-	double rateHz = 250.0;
+	double rateHz = 250.0; // used when the profile's update rate is 0
 };
 
 enum class OutputState { Off = 0, Active = 1, Error = 2 };

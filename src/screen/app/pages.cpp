@@ -13,6 +13,7 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <cmath>
 
 #include "../../runtime/runtime.h"
@@ -80,6 +81,61 @@ QWidget* MainWindow::buildHome() {
 	connect(bRen, &QPushButton::clicked, this, [this] { renameProfile(); });
 	connect(bDel, &QPushButton::clicked, this, [this] { deleteProfile(); });
 
+	// per-game profiles
+	auto* gameRow = new QHBoxLayout();
+	gameRow->setSpacing(10);
+	auto* autoSwitch = new QCheckBox(QStringLiteral("Switch profiles automatically for games"));
+	autoSwitch->setToolTip(QStringLiteral("While a game listed in a profile runs, that profile is used; when the game "
+	                                      "closes, the profile you chose before comes back."));
+	autoSwitch->setChecked(settings_.autoSwitch);
+	gameRow->addWidget(autoSwitch);
+	auto* gameStatus = mutedLabel(QString());
+	gameStatus->setWordWrap(true);
+	gameRow->addWidget(gameStatus, 1);
+	auto* bCreateGame = button(QString(), true);
+	bCreateGame->setVisible(false);
+	gameRow->addWidget(bCreateGame);
+	body->addLayout(gameRow);
+	connect(autoSwitch, &QCheckBox::toggled, this, [this](bool on) {
+		settings_.autoSwitch = on;
+		scheduleSave();
+		if (on) pollGames();
+	});
+	connect(bCreateGame, &QPushButton::clicked, this, [this] { createGameProfile(); });
+	live_.push_back([this, gameStatus, bCreateGame](const EngineSnapshot&) {
+		QString text;
+		if (!settings_.autoSwitch) {
+			text = QStringLiteral("Off: the selected profile is used for every game.");
+		} else if (!switcher_.matched().empty()) {
+			const QString game = QString::fromStdString(switcher_.matched());
+			if (switcher_.automatic())
+				text = QStringLiteral("Game profile \"%1\" selected automatically; \"%2\" comes back when the game closes.")
+				           .arg(game, QString::fromStdString(switcher_.returnTo()));
+			else if (settings_.activeProfile == switcher_.matched())
+				text = QStringLiteral("Game profile \"%1\" in use.").arg(game);
+			else
+				text = QStringLiteral("Game profile \"%1\" matches, but you chose \"%2\" by hand; it stays until the game closes.")
+				           .arg(game, QString::fromStdString(settings_.activeProfile));
+		} else {
+			text = QStringLiteral("Waiting for a game listed in a profile.");
+		}
+		if (gameStatus->text() != text) gameStatus->setText(text);
+		const bool suggest = suggestedPreset_ != nullptr;
+		if (suggest) {
+			const QString label = QStringLiteral("Create \"%1\" profile").arg(QString::fromLatin1(suggestedPreset_->name));
+			if (bCreateGame->text() != label) {
+				bCreateGame->setText(label);
+				std::string inv;
+				for (int i = 0; i < 6; ++i)
+					if (suggestedPreset_->invert & axisBit(i)) inv += (inv.empty() ? "" : ", ") + std::string(axisName(i));
+				bCreateGame->setToolTip(QStringLiteral("%1 is running. Copies your profile and inverts %2 for this game.")
+				                            .arg(QString::fromLatin1(suggestedPreset_->name),
+				                                 inv.empty() ? QStringLiteral("no axis") : QString::fromStdString(inv)));
+			}
+		}
+		if (bCreateGame->isVisible() != suggest) bCreateGame->setVisible(suggest);
+	});
+
 	// start row
 	QVBoxLayout* runBody = nullptr;
 	QFrame* runCard = makeCard(QString(), &runBody);
@@ -108,7 +164,7 @@ QWidget* MainWindow::buildHome() {
 	body->addWidget(runCard);
 	connect(bCentre, &QPushButton::clicked, this, [this] { engine_->centre(); });
 	connect(bPause, &QPushButton::toggled, this, [this](bool on) { engine_->setEnabled(!on); });
-	live_.push_back([runState, runDetail, bPause](const EngineSnapshot& s) {
+	live_.push_back([this, runState, runDetail, bPause](const EngineSnapshot& s) {
 		if (bPause->isChecked() == s.enabled) {
 			bPause->blockSignals(true);
 			bPause->setChecked(!s.enabled);
@@ -120,10 +176,12 @@ QWidget* MainWindow::buildHome() {
 		} else {
 			runState->setText(s.enabled ? QStringLiteral("Feeding the game") : QStringLiteral("Paused - sending the neutral pose"));
 			QString d = s.gameId != 0 ? QStringLiteral("TrackIR game connected: %1 (id %2). ")
-			                                .arg(QString::fromStdString(s.gameName))
+			                                .arg(QString::fromStdString(connectedGameName(runningExes_, s.gameId, s.gameName)))
 			                                .arg(s.gameId)
 			                          : QString();
-			d += QStringLiteral("Engine %1 Hz.").arg(s.tickRate, 0, 'f', 0);
+			d += QStringLiteral("Updating at %1 Hz (profile: %2 Hz).")
+			         .arg(s.tickRate, 0, 'f', 0)
+			         .arg(prof().updateRate, 0, 'f', 0);
 			if (s.testActive) d += QStringLiteral(" Test signal running.");
 			runDetail->setText(d);
 		}
@@ -233,7 +291,52 @@ QWidget* MainWindow::buildHome() {
 
 	// notes
 	QVBoxLayout* notesBody = nullptr;
-	QFrame* notesCard = makeCard(QStringLiteral("Profile notes"), &notesBody);
+	QFrame* notesCard = makeCard(QStringLiteral("Profile games and notes"), &notesBody);
+	auto* gamesRow = new QHBoxLayout();
+	gamesRow->setSpacing(8);
+	gamesRow->addWidget(new QLabel(QStringLiteral("Use for games")));
+	auto* exes = new QLineEdit();
+	exes->setPlaceholderText(QStringLiteral("executables, e.g. acs.exe; AC2-Win64-Shipping.exe (empty: not a game profile)"));
+	gamesRow->addWidget(exes, 3);
+	gamesRow->addWidget(new QLabel(QStringLiteral("TrackIR ids")));
+	auto* ids = new QLineEdit();
+	ids->setPlaceholderText(QStringLiteral("e.g. 1002"));
+	ids->setToolTip(QStringLiteral("The id a game reports when it connects through TrackIR (shown above while it runs)."));
+	gamesRow->addWidget(ids, 1);
+	auto* bAddConnected = button(QStringLiteral("Add connected game"));
+	bAddConnected->setToolTip(QStringLiteral("Adds the TrackIR id of the game connected right now."));
+	gamesRow->addWidget(bAddConnected);
+	notesBody->addLayout(gamesRow);
+	loaders_.push_back([this, exes, ids] {
+		exes->setText(QString::fromStdString(formatExeList(prof().gameExes)));
+		ids->setText(QString::fromStdString(formatIdList(prof().gameIds)));
+	});
+	connect(exes, &QLineEdit::editingFinished, this, [this, exes] {
+		if (loading_) return;
+		prof().gameExes = parseExeList(exes->text().toStdString());
+		exes->setText(QString::fromStdString(formatExeList(prof().gameExes)));
+		scheduleSave();
+		pollGames();
+	});
+	connect(ids, &QLineEdit::editingFinished, this, [this, ids] {
+		if (loading_) return;
+		prof().gameIds = parseIdList(ids->text().toStdString());
+		ids->setText(QString::fromStdString(formatIdList(prof().gameIds)));
+		scheduleSave();
+		pollGames();
+	});
+	connect(bAddConnected, &QPushButton::clicked, this, [this, ids] {
+		const int id = engine_->snapshot().gameId;
+		if (id == 0) return;
+		std::vector<int>& list = prof().gameIds;
+		if (std::find(list.begin(), list.end(), id) == list.end()) list.push_back(id);
+		ids->setText(QString::fromStdString(formatIdList(list)));
+		scheduleSave();
+		pollGames();
+	});
+	live_.push_back([bAddConnected](const EngineSnapshot& s) {
+		if (bAddConnected->isEnabled() != (s.gameId != 0)) bAddConnected->setEnabled(s.gameId != 0);
+	});
 	auto* notes = new QPlainTextEdit();
 	notes->setFixedHeight(64);
 	notes->setPlaceholderText(QStringLiteral("Notes for this profile (game, in-game settings, what you tuned)."));
@@ -944,6 +1047,25 @@ QWidget* MainWindow::buildOutputs() {
 			msg->setText(QString::fromStdString(st.message));
 		});
 	};
+
+	{ // update rate
+		QVBoxLayout* v = nullptr;
+		QFrame* card = makeCard(QStringLiteral("Update rate"), &v,
+		                        QStringLiteral("How many times per second the telemetry is read and a pose is sent. Best at the "
+		                                       "game's own physics or frame rate, e.g. 333 Hz for Assetto Corsa. Saved per profile."));
+		auto* row = new QHBoxLayout();
+		auto* rate = boundSpin(kMinUpdateRate, kMaxUpdateRate, 1, 0, QStringLiteral("Hz"),
+		                       [](Profile& pr) -> double& { return pr.updateRate; });
+		rate->setFixedWidth(140);
+		row->addWidget(rate);
+		auto* measured = mutedLabel(QString());
+		row->addWidget(measured, 1);
+		v->addLayout(row);
+		live_.push_back([measured](const EngineSnapshot& s) {
+			measured->setText(QStringLiteral("measured %1 Hz").arg(s.tickRate, 0, 'f', 0));
+		});
+		body->addWidget(card);
+	}
 
 	{ // FreeTrack + TrackIR
 		QVBoxLayout* v = nullptr;

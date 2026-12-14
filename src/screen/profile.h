@@ -73,6 +73,8 @@ struct GeometrySettings {
 
 constexpr int kSourceDisabled = 6; // AxisSettings::source value meaning "no input" (as opentrack)
 constexpr double kFactorLimit = 2.5;
+constexpr double kDefaultUpdateRate = 250.0;
+constexpr double kMinUpdateRate = 30.0, kMaxUpdateRate = 1000.0; // Hz
 
 struct AxisSettings {
 	bool enabled = true;
@@ -108,11 +110,17 @@ struct OutputSettings {
 struct Profile {
 	std::string name = "Default";
 	std::string notes;
+	// Games this profile is meant for: the auto-switcher selects it while one of them runs.
+	std::vector<std::string> gameExes; // lower-case executable names, e.g. "acs.exe"
+	std::vector<int> gameIds;          // TrackIR game ids, e.g. 1002
 	SourceSettings source;
 	GeometrySettings geometry;
 	std::array<AxisSettings, 6> axes; // TX, TY, TZ, yaw, pitch, roll
 	SmoothingSettings filter;
 	OutputSettings outputs;
+	// Engine ticks (telemetry read + pose sent) per second. Best at the game's own physics or
+	// frame rate, e.g. 333 for Assetto Corsa.
+	double updateRate = kDefaultUpdateRate;
 	Profile();
 	bool operator==(const Profile&) const = default;
 };
@@ -123,6 +131,7 @@ struct AppSettings {
 	std::string activeProfile = "Default";
 	bool startMinimized = false;
 	bool autoStart = false;
+	bool autoSwitch = true; // select a game's profile while it runs (see games.h)
 	std::string hotkeyCentre = "CTRL+ALT+C";
 	std::string hotkeyToggle = "CTRL+ALT+S";
 	RegistrationMode registration = RegistrationMode::Off;
