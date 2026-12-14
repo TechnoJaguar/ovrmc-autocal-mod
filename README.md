@@ -122,7 +122,8 @@ the zip and run `install.bat` ([install guide](docs/install.md)).
 - Single, triple (bezel and side angle) and curved (radius) screens, with horizontal, total
   horizontal or vertical game FOV: shows the physically correct FOV and how much of your view the
   screens cover.
-- Outputs: FreeTrack 2.0, TrackIR interface (own client DLLs), vJoy, opentrack-format UDP.
+- Outputs: FreeTrack 2.0, a TrackIR-compatible interface (own client DLLs; no per-game interface keys
+  are shipped, see [docs/screen-correction.md](docs/screen-correction.md)), vJoy, opentrack-format UDP.
 - Profiles per game.
 
 ### Tools
