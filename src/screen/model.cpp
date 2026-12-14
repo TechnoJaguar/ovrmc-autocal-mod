@@ -210,15 +210,16 @@ ModelOutput Model::step(TrackerType type, const Dof& dof, double dt) {
 	o.eyeDisplacement = head.eyeDisplacement;
 	o.physical = head.axes;
 
-	// compensation factors, then translation -> rotation mixing
+	// master gain and compensation factors, then translation -> rotation mixing (also scaled)
+	const double master = p_.masterGain;
 	Axes v{};
-	for (size_t i = 0; i < 6; ++i) v[i] = o.physical[i] * p_.axes[i].factor;
+	for (size_t i = 0; i < 6; ++i) v[i] = o.physical[i] * p_.axes[i].factor * master;
 	const GeometrySettings& g = p_.geometry;
 	if (g.mixEnabled) {
 		const double dg = screenView(g).gameDistance / 100.0; // metres
 		if (dg > 0) {
-			v[kYawAxis] += -std::atan(head.eyeDisplacement.x / dg) * kRadToDeg * g.mixYaw;
-			v[kPitchAxis] += -std::atan(head.eyeDisplacement.y / dg) * kRadToDeg * g.mixPitch;
+			v[kYawAxis] += -std::atan(head.eyeDisplacement.x / dg) * kRadToDeg * g.mixYaw * master;
+			v[kPitchAxis] += -std::atan(head.eyeDisplacement.y / dg) * kRadToDeg * g.mixPitch * master;
 		}
 	}
 	o.mixed = v;

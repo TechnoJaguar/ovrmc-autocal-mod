@@ -6,6 +6,7 @@
 
 #include "../../runtime/runtime.h"
 #include "../engine.h"
+#include "../model.h"
 #include "../games.h"
 
 #include <thread>
@@ -205,7 +206,62 @@ void testRate() {
 	CHECK(std::fabs(r100 - 100) < 6);
 }
 
+void testMasterGain() {
+	std::printf("games: master gain\n");
+	Profile p;
+	p.geometry.eyeUp = 90;
+	p.geometry.eyeForward = 39;
+	p.geometry.screenWidth = 120;
+	p.geometry.eyeDistance = 80;
+	p.geometry.gameFov = 60;
+	p.geometry.mixEnabled = true;
+	p.axes[4].factor = 0.8; // per-axis factor still applies
+	const Dof dof{30, -20, 15, 4, -3, 5};
+	auto run = [&](double gain) {
+		p.masterGain = gain;
+		Model m;
+		m.configure(p);
+		return m.step(TrackerType::FlyPt, dof, 0.004);
+	};
+	const ModelOutput full = run(1.0), half = run(0.5), none = run(0.0), twice = run(2.0);
+	for (size_t i = 0; i < 6; ++i) {
+		CHECK_NEAR(half.mixed[i], 0.5 * full.mixed[i], 1e-9);
+		CHECK_NEAR(twice.mixed[i], 2.0 * full.mixed[i], 1e-9);
+		CHECK_NEAR(none.output[i], 0.0, 1e-12);
+		CHECK_NEAR(half.physical[i], full.physical[i], 1e-12); // the physical pose itself is not scaled
+	}
+	CHECK(std::fabs(full.mixed[3]) > 0.1 && std::fabs(full.mixed[4]) > 0.1); // the case exercises mixing
+
+	wchar_t tmp[MAX_PATH];
+	GetTempPathW(MAX_PATH, tmp);
+	const std::filesystem::path file =
+	    std::filesystem::path(tmp) / ("ovrmc-screen-gain-" + std::to_string(GetCurrentProcessId()) + ".ini");
+	AppSettings s;
+	s.profiles = {named("A")};
+	s.profiles[0].masterGain = 0.65;
+	s.activeProfile = "A";
+	s.hotkeyGainUp = "CTRL+F10";
+	s.hotkeyGainDown = "NONE";
+	std::string err;
+	CHECK(saveScreenSettings(s, file, &err));
+	AppSettings loaded;
+	CHECK(loadScreenSettings(loaded, file, &err));
+	CHECK(loaded == s);
+	{
+		std::ofstream out(file, std::ios::trunc);
+		out << "[profile:A]\nmaster_gain = 7\n[profile:B]\nmaster_gain = -1\n[profile:C]\nnotes = old\n";
+	}
+	AppSettings c;
+	CHECK(loadScreenSettings(c, file, &err));
+	CHECK(c.profiles.size() == 3 && c.profiles[0].masterGain == kMasterGainMax && c.profiles[1].masterGain == 0.0 &&
+	      c.profiles[2].masterGain == 1.0);
+	CHECK(c.hotkeyGainUp == "CTRL+ALT+PGUP" && c.hotkeyGainDown == "CTRL+ALT+PGDN");
+	std::error_code ec;
+	std::filesystem::remove(file, ec);
+}
+
 void testGames() {
+	testMasterGain();
 	testRate();
 	testLists();
 	testPresets();

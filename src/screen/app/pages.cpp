@@ -9,6 +9,7 @@
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QVBoxLayout>
@@ -162,6 +163,53 @@ QWidget* MainWindow::buildHome() {
 	runRow->addWidget(bPause);
 	runBody->addLayout(runRow);
 	body->addWidget(runCard);
+
+	// master gain
+	QVBoxLayout* gainBody = nullptr;
+	QFrame* gainCard = makeCard(QString(), &gainBody);
+	auto* gainRow = new QHBoxLayout();
+	gainRow->setSpacing(12);
+	auto* gainLabel = new QLabel(QStringLiteral("Master gain"));
+	gainLabel->setObjectName(QStringLiteral("h2"));
+	gainRow->addWidget(gainLabel);
+	auto* gainSlider = new QSlider(Qt::Horizontal);
+	gainSlider->setRange(0, static_cast<int>(kMasterGainMax * 100));
+	gainSlider->setSingleStep(1);
+	gainSlider->setPageStep(static_cast<int>(kMasterGainStep * 100));
+	gainSlider->setToolTip(QStringLiteral("Scales the whole compensation, every axis and the mixing. 100 % = physically correct."));
+	gainRow->addWidget(gainSlider, 1);
+	auto* gainSpin = new QSpinBox();
+	gainSpin->setRange(0, static_cast<int>(kMasterGainMax * 100));
+	gainSpin->setSuffix(QStringLiteral(" %"));
+	gainSpin->setFixedWidth(110);
+	gainRow->addWidget(gainSpin);
+	auto* gainReset = button(QStringLiteral("100 %"));
+	gainReset->setToolTip(QStringLiteral("Physically correct"));
+	gainRow->addWidget(gainReset);
+	gainBody->addLayout(gainRow);
+	auto* gainHint = mutedLabel(QString());
+	gainBody->addWidget(gainHint);
+	body->addWidget(gainCard);
+	const auto setGain = [this](int percent) {
+		if (loading_) return;
+		const double g = std::clamp(percent / 100.0, 0.0, kMasterGainMax);
+		if (prof().masterGain == g) return;
+		prof().masterGain = g;
+		reload();
+		changed();
+	};
+	connect(gainSlider, &QSlider::valueChanged, this, setGain);
+	connect(gainSpin, qOverload<int>(&QSpinBox::valueChanged), this, setGain);
+	connect(gainReset, &QPushButton::clicked, this, [setGain] { setGain(100); });
+	loaders_.push_back([this, gainSlider, gainSpin, gainHint] {
+		const int percent = static_cast<int>(std::lround(prof().masterGain * 100.0));
+		gainSlider->setValue(percent);
+		gainSpin->setValue(percent);
+		gainHint->setText(QStringLiteral("Scales all compensation for this profile: 100 % = physically correct, 0 % = none. "
+		                                 "Hotkeys %1 / %2 change it in %3 % steps while you drive.")
+		                      .arg(QString::fromStdString(settings_.hotkeyGainUp), QString::fromStdString(settings_.hotkeyGainDown))
+		                      .arg(static_cast<int>(kMasterGainStep * 100)));
+	});
 	connect(bCentre, &QPushButton::clicked, this, [this] { engine_->centre(); });
 	connect(bPause, &QPushButton::toggled, this, [this](bool on) { engine_->setEnabled(!on); });
 	live_.push_back([this, runState, runDetail, bPause](const EngineSnapshot& s) {
@@ -1416,10 +1464,13 @@ QWidget* MainWindow::buildOptions() {
 		grid->setVerticalSpacing(8);
 		auto* centre = new QLineEdit();
 		auto* toggle = new QLineEdit();
-		centre->setMaximumWidth(240);
-		toggle->setMaximumWidth(240);
+		auto* gainUp = new QLineEdit();
+		auto* gainDown = new QLineEdit();
+		for (QLineEdit* e : {centre, toggle, gainUp, gainDown}) e->setMaximumWidth(240);
 		addRow(grid, 0, QStringLiteral("Centre"), centre, QStringLiteral("take the current pose as neutral"));
 		addRow(grid, 1, QStringLiteral("Enable / disable"), toggle, QStringLiteral("pause: send the neutral pose"));
+		addRow(grid, 2, QStringLiteral("Master gain +"), gainUp, QStringLiteral("more compensation, 5 % per press"));
+		addRow(grid, 3, QStringLiteral("Master gain -"), gainDown, QStringLiteral("less compensation, 5 % per press"));
 		v->addLayout(grid);
 		auto* apply = button(QStringLiteral("Apply hotkeys"));
 		v->addWidget(apply, 0, Qt::AlignLeft);
@@ -1427,14 +1478,19 @@ QWidget* MainWindow::buildOptions() {
 		hotkeyStatus_->setWordWrap(true);
 		v->addWidget(hotkeyStatus_);
 		if (options_.sandbox) hotkeyStatus_->setText(QStringLiteral("(review mode: hotkeys are not registered)"));
-		loaders_.push_back([this, centre, toggle] {
+		loaders_.push_back([this, centre, toggle, gainUp, gainDown] {
 			centre->setText(QString::fromStdString(settings_.hotkeyCentre));
 			toggle->setText(QString::fromStdString(settings_.hotkeyToggle));
+			gainUp->setText(QString::fromStdString(settings_.hotkeyGainUp));
+			gainDown->setText(QString::fromStdString(settings_.hotkeyGainDown));
 		});
-		connect(apply, &QPushButton::clicked, this, [this, centre, toggle] {
+		connect(apply, &QPushButton::clicked, this, [this, centre, toggle, gainUp, gainDown] {
 			settings_.hotkeyCentre = centre->text().trimmed().toUpper().toStdString();
 			settings_.hotkeyToggle = toggle->text().trimmed().toUpper().toStdString();
+			settings_.hotkeyGainUp = gainUp->text().trimmed().toUpper().toStdString();
+			settings_.hotkeyGainDown = gainDown->text().trimmed().toUpper().toStdString();
 			applyHotkeys();
+			reload();
 			scheduleSave();
 		});
 		body->addWidget(card);

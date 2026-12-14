@@ -65,9 +65,9 @@ Per tick, in this order:
 1. Read telemetry. Multiply by the gains. Delay by the latency if it is positive.
 2. Rig pose from the telemetry (same conversion as the VR driver), minus the constant pitch.
 3. Physically correct head pose from `L` (formulas above).
-4. Multiply each axis by its **compensation factor**.
+4. Multiply each axis by its **compensation factor** and by the profile's **master gain**.
 5. Optional **mixing**: add `−atan(d_x / D) × mix_yaw` to yaw and `−atan(d_y / D) × mix_pitch` to
-   pitch.
+   pitch, also multiplied by the master gain.
 6. Per output axis: pick the **source** axis, subtract the **centre**, **invert (before the
    curve)**, **smooth**, apply the **mapping curve**, add the **zero offset**, **invert output**,
    **limit**.
@@ -91,11 +91,15 @@ pass through unchanged.
 | Test | Test signal generator. |
 | Options | Start-up behaviour, global hotkeys, about. |
 
+**Master gain** (Home page) scales all compensation of the profile: every axis and the mixing. 100 %
+is physically correct, 0 % sends nothing, up to 200 %. Use it to dial the overall effect up or
+down without touching the per-axis factors; it is saved per profile.
+
 **Centre** takes the current pose as neutral. Use it with the rig parked. **Pause** keeps the
 outputs open and sends the neutral pose.
 
 Global hotkeys (Options page) work while the game has the focus. Defaults: `CTRL+ALT+C` centre,
-`CTRL+ALT+S` enable / disable. Write them like `CTRL+ALT+C`, `SHIFT+F9`, `CTRL+NUM5`; `NONE`
+`CTRL+ALT+S` enable / disable, `CTRL+ALT+PGUP` / `CTRL+ALT+PGDN` master gain up / down by 5 %. Write them like `CTRL+ALT+C`, `SHIFT+F9`, `CTRL+NUM5`; `NONE`
 disables one.
 
 ## Setup route A: use the VR calibration
@@ -288,6 +292,10 @@ near objects more than far ones.
 
 Any combination can be enabled. A failing output is reported and does not stop the others.
 
+**Update rate** (top of the page, per profile): how many times per second the telemetry is read
+and a pose is sent, 30 – 1000 Hz, default 250. Best at the game's own physics or frame rate, e.g.
+333 Hz for Assetto Corsa. The measured rate is shown next to it and on the Home page.
+
 ### FreeTrack 2.0
 
 Writes the FreeTrack shared memory (`FT_SharedMem`, mutex `FT_Mutext`) the way opentrack does.
@@ -430,6 +438,7 @@ Three starter profiles are created on first run. They are starting points, not p
 | `auto_start` | 0 | Start the outputs when the program starts. |
 | `auto_switch` | 1 | Select game profiles automatically (see Game profiles). |
 | `hotkey_centre`, `hotkey_toggle` | `CTRL+ALT+C`, `CTRL+ALT+S` | Global hotkeys. `NONE` disables. |
+| `hotkey_gain_up`, `hotkey_gain_down` | `CTRL+ALT+PGUP`, `CTRL+ALT+PGDN` | Master gain ±5 %. |
 | `registration` | 0 | 0 = off, 1 = only while running, 2 = permanent. |
 | `register_freetrack`, `register_npclient` | 1, 1 | Which registry values are managed. |
 | `reg_saved`, `reg_prev_*` | | Registry values found before registering, for the restore. Do not edit. |
@@ -441,6 +450,8 @@ Three starter profiles are created on first run. They are starting points, not p
 | `notes` | | | Free text. |
 | `games` | | | Executables this profile is selected for, `a.exe; b.exe`. |
 | `trackir_ids` | | | TrackIR game ids this profile is selected for, `1002; 2015`. |
+| `update_rate` | 250 | 30 – 1000 Hz | Poses sent per second; best at the game's physics or frame rate (Assetto Corsa: 333). |
+| `master_gain` | 1 | 0 – 2 | Scales all compensation (1 = physically correct). |
 | `source` | `auto` | `auto`, `main`, `flypt`, `srs`, `yaw`, `rotovr` | Telemetry source. |
 | `gain` | `1 1 1 1 1 1` | | Gains: sway surge heave yaw roll pitch. |
 | `latency` | 0 | −1 – 1 s | Rig lag behind the telemetry. |

@@ -37,7 +37,7 @@ namespace ovrmc::screen::ui {
 
 namespace {
 
-constexpr int kHotkeyCentre = 1, kHotkeyToggle = 2;
+constexpr int kHotkeyCentre = 1, kHotkeyToggle = 2, kHotkeyGainUp = 3, kHotkeyGainDown = 4;
 
 QIcon appIcon() {
 	QPixmap pm(64, 64);
@@ -327,6 +327,8 @@ void MainWindow::shutdown() {
 	if (!options_.sandbox) {
 		UnregisterHotKey(reinterpret_cast<HWND>(winId()), kHotkeyCentre);
 		UnregisterHotKey(reinterpret_cast<HWND>(winId()), kHotkeyToggle);
+		UnregisterHotKey(reinterpret_cast<HWND>(winId()), kHotkeyGainUp);
+		UnregisterHotKey(reinterpret_cast<HWND>(winId()), kHotkeyGainDown);
 		if (settings_.regSaved && settings_.registration != RegistrationMode::Permanent) unregisterClients();
 		saveNow();
 	}
@@ -362,6 +364,12 @@ bool MainWindow::nativeEvent(const QByteArray& eventType, void* message, qintptr
 	if (msg && msg->message == WM_HOTKEY && engine_) {
 		if (msg->wParam == kHotkeyCentre) engine_->centre();
 		else if (msg->wParam == kHotkeyToggle) engine_->setEnabled(!engine_->enabled());
+		else if (msg->wParam == kHotkeyGainUp || msg->wParam == kHotkeyGainDown) {
+			const double step = msg->wParam == kHotkeyGainUp ? kMasterGainStep : -kMasterGainStep;
+			prof().masterGain = std::clamp(std::round((prof().masterGain + step) * 100.0) / 100.0, 0.0, kMasterGainMax);
+			reload();
+			changed();
+		}
 		return true;
 	}
 	return QWidget::nativeEvent(eventType, message, result);
@@ -889,6 +897,8 @@ void MainWindow::applyHotkeys() {
 	const HWND hwnd = reinterpret_cast<HWND>(winId());
 	UnregisterHotKey(hwnd, kHotkeyCentre);
 	UnregisterHotKey(hwnd, kHotkeyToggle);
+	UnregisterHotKey(hwnd, kHotkeyGainUp);
+	UnregisterHotKey(hwnd, kHotkeyGainDown);
 	QStringList problems;
 	const auto bind = [&](int id, const std::string& text, const QString& what) {
 		UINT mods = 0, vk = 0;
@@ -902,6 +912,8 @@ void MainWindow::applyHotkeys() {
 	};
 	bind(kHotkeyCentre, settings_.hotkeyCentre, QStringLiteral("Centre"));
 	bind(kHotkeyToggle, settings_.hotkeyToggle, QStringLiteral("Enable/disable"));
+	bind(kHotkeyGainUp, settings_.hotkeyGainUp, QStringLiteral("Master gain +"));
+	bind(kHotkeyGainDown, settings_.hotkeyGainDown, QStringLiteral("Master gain -"));
 	if (hotkeyStatus_) {
 		hotkeyStatus_->setStyleSheet(colorCss(problems.isEmpty() ? kOk : kWarn));
 		hotkeyStatus_->setText(problems.isEmpty() ? QStringLiteral("Hotkeys active.") : problems.join(QStringLiteral("\n")));

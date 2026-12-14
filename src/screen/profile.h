@@ -74,6 +74,8 @@ struct GeometrySettings {
 constexpr int kSourceDisabled = 6; // AxisSettings::source value meaning "no input" (as opentrack)
 constexpr double kFactorLimit = 2.5;
 constexpr double kDefaultUpdateRate = 250.0;
+constexpr double kMasterGainMax = 2.0;   // master gain range 0 .. 2 (0 .. 200 %)
+constexpr double kMasterGainStep = 0.05; // per hotkey press
 constexpr double kMinUpdateRate = 30.0, kMaxUpdateRate = 1000.0; // Hz
 
 struct AxisSettings {
@@ -121,6 +123,8 @@ struct Profile {
 	// Engine ticks (telemetry read + pose sent) per second. Best at the game's own physics or
 	// frame rate, e.g. 333 for Assetto Corsa.
 	double updateRate = kDefaultUpdateRate;
+	// Scales the whole compensation (every axis and the mixing): 1 = physically correct, 0 = none.
+	double masterGain = 1.0;
 	Profile();
 	bool operator==(const Profile&) const = default;
 };
@@ -134,6 +138,8 @@ struct AppSettings {
 	bool autoSwitch = true; // select a game's profile while it runs (see games.h)
 	std::string hotkeyCentre = "CTRL+ALT+C";
 	std::string hotkeyToggle = "CTRL+ALT+S";
+	std::string hotkeyGainUp = "CTRL+ALT+PGUP";
+	std::string hotkeyGainDown = "CTRL+ALT+PGDN";
 	RegistrationMode registration = RegistrationMode::Off;
 	bool registerFreetrack = true;
 	bool registerNpclient = true;

@@ -141,6 +141,7 @@ void readProfile(const Section& sec, Profile& p) {
 	r.get("trackir_ids", list);
 	p.gameIds = parseIdList(list);
 	r.get("update_rate", p.updateRate, kMinUpdateRate, kMaxUpdateRate);
+	r.get("master_gain", p.masterGain, 0.0, kMasterGainMax);
 	std::string src;
 	r.get("source", src);
 	if (!src.empty()) parseSourceType(src, p.source.type);
@@ -256,6 +257,8 @@ void writeProfile(std::ostream& os, const Profile& p) {
 	os << "trackir_ids = " << formatIdList(p.gameIds) << "\n";
 	os << "; poses sent per second; best at the game's physics / frame rate (Assetto Corsa: 333)\n";
 	os << "update_rate = " << num(p.updateRate) << "\n";
+	os << "; scales the whole compensation: 1 = physically correct, 0 = none, up to 2\n";
+	os << "master_gain = " << num(p.masterGain) << "\n";
 	os << "; telemetry source: auto, main, flypt, srs, yaw, rotovr\n";
 	os << "source = " << sourceTypeName(p.source.type) << "\n";
 	os << "; telemetry gains in the order sway surge heave yaw roll pitch\n";
@@ -543,6 +546,8 @@ bool loadScreenSettings(AppSettings& out, const std::filesystem::path& file, std
 			r.get("auto_switch", s.autoSwitch);
 			r.get("hotkey_centre", s.hotkeyCentre);
 			r.get("hotkey_toggle", s.hotkeyToggle);
+			r.get("hotkey_gain_up", s.hotkeyGainUp);
+			r.get("hotkey_gain_down", s.hotkeyGainDown);
 			int mode = static_cast<int>(s.registration);
 			r.get("registration", mode, 0, 2);
 			s.registration = static_cast<RegistrationMode>(mode);
@@ -583,6 +588,8 @@ bool saveScreenSettings(const AppSettings& s, const std::filesystem::path& file,
 	os << "; global hotkeys, e.g. CTRL+ALT+C; NONE disables\n";
 	os << "hotkey_centre = " << escape(s.hotkeyCentre) << "\n";
 	os << "hotkey_toggle = " << escape(s.hotkeyToggle) << "\n";
+	os << "hotkey_gain_up = " << escape(s.hotkeyGainUp) << "\n";
+	os << "hotkey_gain_down = " << escape(s.hotkeyGainDown) << "\n";
 	os << "; client DLL registration: 0 = off, 1 = only while running, 2 = permanent\n";
 	os << "registration = " << static_cast<int>(s.registration) << "\n";
 	os << "register_freetrack = " << (s.registerFreetrack ? 1 : 0) << "\n";
