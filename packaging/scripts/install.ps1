@@ -247,6 +247,11 @@ function Invoke-Install {
 	# ---- desktop programs
 	Say-Step 'Installing the desktop programs'
 	Copy-Tree $sourceApp $installDir
+	# Files of earlier versions that are no longer shipped: the game key list (not distributed since RC6).
+	foreach ($stale in @('facetracknoir supported games.csv')) {
+		$stalePath = Join-Path $installDir $stale
+		if (Test-File $stalePath) { try { [System.IO.File]::Delete($stalePath) } catch { } }
+	}
 	New-Dir (Join-Path $installDir 'scripts')
 	$extra = @('uninstall.bat', 'scripts\uninstall.ps1', 'scripts\common.ps1', 'VERSION.txt', 'LICENSE', 'README.txt')
 	foreach ($name in $extra) {
