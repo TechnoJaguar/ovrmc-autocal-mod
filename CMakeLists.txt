@@ -14,6 +14,10 @@ if(MSVC)
 	add_compile_options(/W4 /permissive- /utf-8 /wd4100)
 endif()
 
+# Version shown by the programs and used by the update check; release builds leave the suffix empty.
+set(OVRMC_VERSION_SUFFIX "" CACHE STRING "Pre-release suffix appended to the version, e.g. -rc1")
+set(OVRMC_APP_VERSION "${PROJECT_VERSION}${OVRMC_VERSION_SUFFIX}")
+
 # Build a single component (core | runtime | client | panel | wizard | driver | screen) plus what it depends on.
 set(OVRMC_ONLY "" CACHE STRING "Restrict the build to one component")
 option(OVRMC_BUILD_TESTS "Build unit tests" ON)
@@ -71,6 +75,15 @@ endif()
 if(TARGET ovrmc-panel AND TARGET ovrmc-screen AND OVRMC_APP_ICON_RC)
 	target_sources(ovrmc-screen PRIVATE "${OVRMC_APP_ICON_RC}")
 endif()
+
+# Update check (src/shared/updater.cpp) in the two desktop programs.
+foreach(_app ovrmc-panel ovrmc-screen)
+	if(TARGET ${_app})
+		target_sources(${_app} PRIVATE src/shared/updater.cpp src/shared/updater.h)
+		target_compile_definitions(${_app} PRIVATE "OVRMC_APP_VERSION=\"${OVRMC_APP_VERSION}\"")
+		target_link_libraries(${_app} PRIVATE winhttp bcrypt)
+	endif()
+endforeach()
 
 # End-user distribution (opt-in target):  cmake --build <build dir> --config Release --target ovrmc_dist
 if(EXISTS "${CMAKE_SOURCE_DIR}/packaging/CMakeLists.txt")

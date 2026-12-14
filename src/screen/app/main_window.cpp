@@ -29,6 +29,7 @@
 #include <functional>
 
 #include "../../runtime/runtime.h"
+#include "../../shared/updater.h"
 #include "../model.h"
 #include "style.h"
 #include "widgets.h"
@@ -292,6 +293,8 @@ MainWindow::MainWindow(const WindowOptions& options, QWidget* parent)
 			menu->addAction(QStringLiteral("Start / stop outputs"), this,
 			                [this] { setOutputsRunning(!engine_->outputsRunning()); });
 			menu->addAction(QStringLiteral("Centre"), this, [this] { engine_->centre(); });
+			menu->addAction(QStringLiteral("Check for updates (v%1)").arg(ovrmc::updater::currentVersion()), this,
+			                [this] { ovrmc::updater::checkForUpdates(this, tray_, true); });
 			menu->addSeparator();
 			menu->addAction(QStringLiteral("Quit"), this, [this] {
 				shutdown();
@@ -308,6 +311,7 @@ MainWindow::MainWindow(const WindowOptions& options, QWidget* parent)
 			tray_->show();
 		}
 		applyHotkeys();
+		QTimer::singleShot(5000, this, [this] { ovrmc::updater::checkForUpdates(this, tray_); });
 	}
 	refreshRegistration();
 	if (options_.startOutputs || (!options_.sandbox && settings_.autoStart)) setOutputsRunning(true);

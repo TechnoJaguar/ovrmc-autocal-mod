@@ -36,6 +36,7 @@
 
 #include "../client/client_util.h"
 #include "../shared/math.h"
+#include "../shared/updater.h"
 
 using namespace ovrmc;
 
@@ -154,6 +155,15 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
 	setCentralWidget(central);
 	statusBar()->setSizeGripEnabled(false);
+
+	// Version and update check (src/shared/updater.cpp): automatic a few seconds after start, or on demand.
+	auto* updates = new QPushButton(QStringLiteral("v%1 · Check for updates").arg(ovrmc::updater::currentVersion()));
+	updates->setFlat(true);
+	updates->setCursor(Qt::PointingHandCursor);
+	updates->setToolTip(QStringLiteral("Look for a newer OVRMC AutoCal release on GitHub and install it"));
+	statusBar()->addPermanentWidget(updates);
+	connect(updates, &QPushButton::clicked, this, [this] { ovrmc::updater::checkForUpdates(this, nullptr, true); });
+	QTimer::singleShot(4000, this, [this] { ovrmc::updater::checkForUpdates(this); });
 
 	flushTimer_ = new QTimer(this);
 	flushTimer_->setSingleShot(true);
