@@ -38,7 +38,7 @@ else()
 		vr_overlay.h
 		qt_msvc_compat.h)
 	target_include_directories(ovrmc-wizard PRIVATE "${OPENVR_DIR}/headers")
-	target_link_libraries(ovrmc-wizard PRIVATE ovrmc_wizard_logic Qt6::Widgets "${OPENVR_DIR}/lib/win64/openvr_api.lib")
+	target_link_libraries(ovrmc-wizard PRIVATE ovrmc_wizard_logic Qt6::Widgets "${OPENVR_DIR}/lib/win64/openvr_api.lib" d3d11 dxgi)
 	if(MSVC)
 		# See qt_msvc_compat.h: lets the Qt 6.5 headers build with the VS 2026 standard library.
 		target_compile_options(ovrmc-wizard PRIVATE "/FI${CMAKE_CURRENT_SOURCE_DIR}/qt_msvc_compat.h")

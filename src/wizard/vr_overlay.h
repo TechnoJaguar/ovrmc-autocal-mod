@@ -20,6 +20,10 @@
 
 #include "marker_math.h"
 
+struct ID3D11Device;
+struct ID3D11DeviceContext;
+struct ID3D11Texture2D;
+
 namespace ovrmc::wizard {
 
 struct MarkerState {
@@ -84,6 +88,20 @@ private:
 	void handleEvent(QWidget* target, unsigned long long source, const void* event, Frame& frame);
 	bool createMarkerOverlays();
 	void putMarker(size_t index, bool show, const Mat34& transform);
+
+	// The panel picture goes to SteamVR as a D3D11 texture of ours (SetOverlayTexture), two per surface used in
+	// turn. SetOverlayRaw, which made SteamVR re-create the texture on every update, flickered heavily in the
+	// headset at the wizard's ~30 uploads a second. SetOverlayRaw stays as the fallback if D3D11 is unavailable.
+	struct GpuSurface {
+		ID3D11Texture2D* texture[2]{};
+		int next = 0, width = 0, height = 0;
+	};
+	void initGpu();
+	void releaseGpu();
+	void uploadTo(unsigned long long handle, GpuSurface& surface, const QImage& image);
+	ID3D11Device* device_ = nullptr;
+	ID3D11DeviceContext* context_ = nullptr;
+	GpuSurface floatingGpu_, dashboardGpu_;
 
 	bool initialised_ = false;
 	int pixelWidth_ = 0, pixelHeight_ = 0;

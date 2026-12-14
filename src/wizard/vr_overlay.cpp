@@ -6,6 +6,8 @@
 #include <QPainter>
 
 #include <windows.h>
+#include <d3d11.h>
+#include <dxgi.h>
 #include <tlhelp32.h>
 
 #include <cmath>
@@ -141,6 +143,7 @@ bool VrOverlay::init(int pixelWidth, int pixelHeight, bool dashboard, const QStr
 		shutdown();
 		return false;
 	}
+	initGpu();
 	if (!dashboard) return true;
 
 	// ---- dashboard tab (UNVERIFIED in a headset). A failure here is not fatal: the floating panel still works.
@@ -177,6 +180,7 @@ void VrOverlay::shutdown() {
 		if (dashboard_) overlay->DestroyOverlay(dashboard_); // also removes the thumbnail
 	}
 	marker_.clear();
+	releaseGpu();
 	floating_ = dashboard_ = thumbnail_ = 0;
 	floatingShown_ = dashboardShown_ = false;
 	if (initialised_) vr::VR_Shutdown();
@@ -263,17 +267,88 @@ bool VrOverlay::place(bool force) {
 void VrOverlay::upload(const QImage& image) {
 	if (!initialised_ || image.isNull() || image.format() != QImage::Format_RGBA8888) return;
 	vr::IVROverlay* overlay = vr::VROverlay();
-	// QImage rows of RGBA8888 are 4 * width bytes without padding, as SetOverlayRaw expects.
+	(void)overlay;
 	if (floatingShown_ && image != lastFloating_) {
 		lastFloating_ = image;
-		overlay->SetOverlayRaw(floating_, const_cast<uchar*>(lastFloating_.constBits()), static_cast<uint32_t>(image.width()),
-		                       static_cast<uint32_t>(image.height()), 4);
+		uploadTo(floating_, floatingGpu_, lastFloating_);
 	}
 	if (dashboardShown_ && image != lastDashboard_) {
 		lastDashboard_ = image;
-		overlay->SetOverlayRaw(dashboard_, const_cast<uchar*>(lastDashboard_.constBits()), static_cast<uint32_t>(image.width()),
-		                       static_cast<uint32_t>(image.height()), 4);
+		uploadTo(dashboard_, dashboardGpu_, lastDashboard_);
 	}
+}
+
+void VrOverlay::initGpu() {
+	// The texture has to live on the GPU the headset is connected to.
+	int32_t adapterIndex = -1;
+	if (vr::IVRSystem* system = vr::VRSystem()) system->GetDXGIOutputInfo(&adapterIndex);
+	IDXGIAdapter1* adapter = nullptr;
+	if (adapterIndex >= 0) {
+		IDXGIFactory1* factory = nullptr;
+		if (SUCCEEDED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&factory)))) {
+			if (FAILED(factory->EnumAdapters1(static_cast<UINT>(adapterIndex), &adapter))) adapter = nullptr;
+			factory->Release();
+		}
+	}
+	const HRESULT hr = D3D11CreateDevice(adapter, adapter ? D3D_DRIVER_TYPE_UNKNOWN : D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0,
+	                                     D3D11_SDK_VERSION, &device_, nullptr, &context_);
+	if (adapter) adapter->Release();
+	if (FAILED(hr)) {
+		device_ = nullptr;
+		context_ = nullptr;
+	}
+}
+
+void VrOverlay::releaseGpu() {
+	for (GpuSurface* s : {&floatingGpu_, &dashboardGpu_}) {
+		for (ID3D11Texture2D*& t : s->texture)
+			if (t) {
+				t->Release();
+				t = nullptr;
+			}
+		s->width = s->height = 0;
+	}
+	if (context_) context_->Release();
+	if (device_) device_->Release();
+	context_ = nullptr;
+	device_ = nullptr;
+}
+
+void VrOverlay::uploadTo(unsigned long long handle, GpuSurface& surface, const QImage& image) {
+	vr::IVROverlay* overlay = vr::VROverlay();
+	const UINT w = static_cast<UINT>(image.width()), h = static_cast<UINT>(image.height());
+	if (device_ && (surface.width != image.width() || surface.height != image.height())) {
+		for (ID3D11Texture2D*& t : surface.texture) {
+			if (t) t->Release();
+			t = nullptr;
+			D3D11_TEXTURE2D_DESC desc{};
+			desc.Width = w;
+			desc.Height = h;
+			desc.MipLevels = 1;
+			desc.ArraySize = 1;
+			desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM; // byte order of QImage::Format_RGBA8888
+			desc.SampleDesc.Count = 1;
+			desc.Usage = D3D11_USAGE_DEFAULT;
+			desc.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+			desc.MiscFlags = D3D11_RESOURCE_MISC_SHARED;
+			if (FAILED(device_->CreateTexture2D(&desc, nullptr, &t))) t = nullptr;
+		}
+		surface.width = image.width();
+		surface.height = image.height();
+	}
+	ID3D11Texture2D* texture = device_ ? surface.texture[surface.next] : nullptr;
+	if (texture) {
+		// QImage rows of RGBA8888 are 4 * width bytes without padding.
+		context_->UpdateSubresource(texture, 0, nullptr, image.constBits(), w * 4, 0);
+		context_->Flush();
+		vr::Texture_t tex{texture, vr::TextureType_DirectX, vr::ColorSpace_Auto};
+		if (overlay->SetOverlayTexture(handle, &tex) == vr::VROverlayError_None) {
+			surface.next ^= 1;
+			return;
+		}
+		releaseGpu(); // SteamVR did not take it: use the raw path from now on
+	}
+	overlay->SetOverlayRaw(handle, const_cast<uchar*>(image.constBits()), w, h, 4);
 }
 
 void VrOverlay::hover(QWidget* widget) {
