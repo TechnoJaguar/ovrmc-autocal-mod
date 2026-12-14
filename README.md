@@ -245,8 +245,12 @@ described in [docs/developer/building.md](docs/developer/building.md).
   <https://ovrmc.dschadu.de/>. Its sources are kept in `legacy/` for reference. The upstream
   readme (`legacy/Readme.md`) does not name individual authors; credit goes to the openvrmc
   maintainers and contributors.
-- **OpenXR-MotionCompensation** (OXRMC) is the feature reference: virtual trackers, centre-of-rotation
-  offsets, filters, input stabilizer, pose modifier, shortcut layout and ini key names follow it.
+- **OpenXR-MotionCompensation** (OXRMC) by Sebastian Veith ("BuzzteeBear"),
+  <https://github.com/BuzzteeBear/OpenXR-MotionCompensation>: parts of the compensation engine are
+  ports of its code (centre-of-rotation placement, rig pose from telemetry, pose modifier, input
+  stabilizer, the filter recurrences), and the ini key names, shortcut layout and feature set follow
+  it. What was ported, and under which terms, is listed in
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 - **opentrack**: the mapping spline, the Accela and EWMA filters, the FreeTrack writer and the
   FreeTrack client are ported from it (ISC licence).
 - **openhouse**: its findings on the lighthouse driver's `DriverPose_t` conventions are what the
@@ -255,7 +259,8 @@ described in [docs/developer/building.md](docs/developer/building.md).
 
 ## Licence
 
-GPL-3.0, see [LICENSE](LICENSE). Third-party notices for the screen-correction component are in
+GPL-3.0, see [LICENSE](LICENSE). Third-party notices are in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) and, for the screen-correction component, in
 [src/screen/THIRD-PARTY.md](src/screen/THIRD-PARTY.md). "TrackIR" is a trademark of NaturalPoint
 Inc.; this project is not affiliated with or endorsed by NaturalPoint, Valve, SimHub or any other
 vendor named here.
