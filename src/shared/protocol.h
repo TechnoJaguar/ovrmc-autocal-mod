@@ -102,6 +102,7 @@ enum StatusFlags : uint32_t {
 	kStatusAutoActivatePending = 1u << 11,
 	kStatusWizardCompleted = 1u << 12,
 	kStatusMarkerDevice = 1u << 13,     // a marker device (motionPose virtual controller) is present and driven by us
+	kStatusRoomChanged = 1u << 16,      // room setup was redone since the reference pose was locked: check it before use
 	kStatusMarkerShown = 1u << 14,      // [startup] show_marker: the marker device is visible  // the setup wizard has been completed ([startup] wizard_completed)
 };
 

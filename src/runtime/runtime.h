@@ -17,6 +17,14 @@ namespace ovrmc {
 std::filesystem::path configDirectory();
 // <configDirectory>\OpenVR-MotionCompensation.ini
 std::filesystem::path configFilePath();
+
+// ---------- room setup ----------
+// SteamVR's chaperone_info.vrchap (found through %LOCALAPPDATA%\openvr\openvrpaths.vrpath); empty if unknown.
+std::filesystem::path steamVrChaperoneFile();
+// Short text that changes when room setup is redone: "<universe id>:<standing origin, mm>,<yaw, 0.1 deg>".
+// universeId 0: the universe whose room setup ran last. chaperoneFile empty: SteamVR's own. Empty result:
+// no room setup known (not an error).
+std::string roomSetupFingerprint(uint64_t universeId, const std::filesystem::path& chaperoneFile = {});
 // Settings with defaults, including the default keyboard shortcuts.
 Settings defaultSettings();
 // Loads the ini over `settings` (missing keys keep their current value, values are range-clamped).
