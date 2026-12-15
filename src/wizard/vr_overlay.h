@@ -59,6 +59,8 @@ public:
 	bool floatingVisible() const { return floatingShown_; }
 	bool dashboardVisible() const { return dashboardShown_; }       // our tab is open in the dashboard
 	bool anySurfaceVisible() const { return floatingShown_ || dashboardShown_; }
+	// A visible surface has no picture yet (just shown, or shown again): upload one even if the page did not change.
+	bool needsUpload() const { return (floatingShown_ && lastFloating_.isNull()) || (dashboardShown_ && lastDashboard_.isNull()); }
 
 	// Places the floating panel 1.3 m in front of where the headset looks now (heading only, upright).
 	// With force = false it is only moved if the user has moved or turned well away from it.
