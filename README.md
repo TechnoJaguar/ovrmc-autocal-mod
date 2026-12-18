@@ -101,8 +101,8 @@ the zip and run `install.bat` ([install guide](docs/install.md)).
 - **Automatic calibration** for telemetry sources: records the telemetry and the headset pose while
   the rig makes small roll and pitch moves, then solves the centre of rotation, heading, per-axis
   gain and sign, and the telemetry latency. No numbers to type in.
-- Optional controller "probe": a controller resting on the seat does the measuring instead of the
-  head.
+- Optional controller "probe": a controller fixed to the headrest (or resting on the seat) does the
+  measuring instead of the head.
 - Reports the rig's physical pivot next to the telemetry reference point.
 - Velocity correction including the lever-arm term, and timestamp alignment between reference and
   headset samples.
